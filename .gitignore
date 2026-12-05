@@ -36,3 +36,4 @@ build/
 # Herramientas locales del entorno de desarrollo
 .atl/
 .runtime.env
+.runtime.lock

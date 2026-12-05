@@ -5,43 +5,46 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-LIFECYCLE_LOCK=".runtime.lock"
-acquire_lifecycle_lock() {
-  if mkdir "$LIFECYCLE_LOCK" 2>/dev/null; then
-    printf '%s\n' "$BASHPID" > "$LIFECYCLE_LOCK/pid"
-    return
-  fi
-
-  owner_pid=""
-  if [ -f "$LIFECYCLE_LOCK/pid" ]; then
-    owner_pid="$(cat "$LIFECYCLE_LOCK/pid")"
-  fi
-  owner_active=false
-  if [[ "$owner_pid" =~ ^[0-9]+$ ]] && kill -0 "$owner_pid" 2>/dev/null; then
-    owner_command="$(ps -p "$owner_pid" -o args= 2>/dev/null || true)"
-    [[ "$owner_command" == *start-local.sh* || "$owner_command" == *stop-local.sh* ]] && owner_active=true
-  fi
-  if [ "$owner_active" = true ]; then
-    echo "Ya hay otra operación de inicio o detención en ejecución." >&2
-    exit 1
-  fi
-
-  rm -rf "$LIFECYCLE_LOCK"
-  mkdir "$LIFECYCLE_LOCK"
-  printf '%s\n' "$BASHPID" > "$LIFECYCLE_LOCK/pid"
+if ((BASH_VERSINFO[0] < 4)); then
+  echo "Se requiere Bash 4 o superior para administrar el lock del ciclo de vida." >&2
+  exit 1
+fi
+command -v flock >/dev/null 2>&1 || {
+  echo "Se requiere flock para administrar el lock del ciclo de vida." >&2
+  exit 1
 }
-acquire_lifecycle_lock
-trap 'rm -rf "$LIFECYCLE_LOCK"' EXIT
+
+LIFECYCLE_LOCK=".runtime.lock"
+exec 9>"$LIFECYCLE_LOCK"
+if ! flock -n 9; then
+  echo "Ya hay otra operación de inicio o detención en ejecución." >&2
+  exit 1
+fi
+trap 'flock -u 9 || true; exec 9>&-' EXIT
 
 RUNTIME_ENV_FILE=".runtime.env"
 read_runtime_value() {
   awk -F= -v key="$1" '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$RUNTIME_ENV_FILE"
 }
 
+current_docker_context="$(docker context show)"
+current_docker_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_docker_context")"
+
 if [ -f "$RUNTIME_ENV_FILE" ]; then
   existing_project="$(read_runtime_value COMPOSE_PROJECT_NAME)"
-  if [ -n "$existing_project" ] && [ -n "$(env -u BACKEND_HOST_PORT docker compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" ps --status running -q backend 2>/dev/null || true)" ]; then
-    echo "Ya existe un backend activo para el proyecto Compose ${existing_project}. Ejecutá stop-local.sh antes de iniciar otro." >&2
+  existing_context="$(read_runtime_value DOCKER_CONTEXT_NAME)"
+  existing_endpoint="$(read_runtime_value DOCKER_ENDPOINT)"
+  if [ -z "$existing_project" ] || [ -z "$existing_context" ] || [ -z "$existing_endpoint" ]; then
+    echo "${RUNTIME_ENV_FILE} está incompleto; se conserva para recuperación manual." >&2
+    exit 1
+  fi
+  if [ "$existing_context" != "$current_docker_context" ] || [ "$existing_endpoint" != "$current_docker_endpoint" ]; then
+    echo "El contexto Docker actual no coincide con el contexto que creó el entorno." >&2
+    echo "Contexto guardado: ${existing_context}; contexto actual: ${current_docker_context}." >&2
+    exit 1
+  fi
+  if ! env -u BACKEND_HOST_PORT env -u COMPOSE_PROJECT_NAME docker compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down; then
+    echo "No se pudo detener el proyecto anterior; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2
     exit 1
   fi
   rm -f "$RUNTIME_ENV_FILE"
@@ -67,9 +70,22 @@ else:
 PY
 }
 
+default_project_name="$(python3 - "$ROOT_DIR" <<'PY'
+import hashlib
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1]).resolve()
+slug = re.sub(r"[^a-z0-9]+", "_", root.name.lower()).strip("_") or "tutor"
+suffix = hashlib.sha256(str(root).encode()).hexdigest()[:8]
+print(f"{slug}_{suffix}")
+PY
+)"
 BACKEND_HOST_PORT="$(find_free_port "${BACKEND_PORT_START:-18000}")"
-COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tutor_idiomas_ia}"
-printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\n' "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" > "$RUNTIME_ENV_FILE"
+COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$default_project_name}"
+printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\n' \
+  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" > "$RUNTIME_ENV_FILE"
 
 compose() {
   env -u BACKEND_HOST_PORT env -u COMPOSE_PROJECT_NAME docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"

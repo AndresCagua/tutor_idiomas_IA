@@ -4,33 +4,22 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-LIFECYCLE_LOCK=".runtime.lock"
-acquire_lifecycle_lock() {
-  if mkdir "$LIFECYCLE_LOCK" 2>/dev/null; then
-    printf '%s\n' "$BASHPID" > "$LIFECYCLE_LOCK/pid"
-    return
-  fi
-
-  owner_pid=""
-  if [ -f "$LIFECYCLE_LOCK/pid" ]; then
-    owner_pid="$(cat "$LIFECYCLE_LOCK/pid")"
-  fi
-  owner_active=false
-  if [[ "$owner_pid" =~ ^[0-9]+$ ]] && kill -0 "$owner_pid" 2>/dev/null; then
-    owner_command="$(ps -p "$owner_pid" -o args= 2>/dev/null || true)"
-    [[ "$owner_command" == *start-local.sh* || "$owner_command" == *stop-local.sh* ]] && owner_active=true
-  fi
-  if [ "$owner_active" = true ]; then
-    echo "Ya hay otra operación de inicio o detención en ejecución." >&2
-    exit 1
-  fi
-
-  rm -rf "$LIFECYCLE_LOCK"
-  mkdir "$LIFECYCLE_LOCK"
-  printf '%s\n' "$BASHPID" > "$LIFECYCLE_LOCK/pid"
+if ((BASH_VERSINFO[0] < 4)); then
+  echo "Se requiere Bash 4 o superior para administrar el lock del ciclo de vida." >&2
+  exit 1
+fi
+command -v flock >/dev/null 2>&1 || {
+  echo "Se requiere flock para administrar el lock del ciclo de vida." >&2
+  exit 1
 }
-acquire_lifecycle_lock
-trap 'rm -rf "$LIFECYCLE_LOCK"' EXIT
+
+LIFECYCLE_LOCK=".runtime.lock"
+exec 9>"$LIFECYCLE_LOCK"
+if ! flock -n 9; then
+  echo "Ya hay otra operación de inicio o detención en ejecución." >&2
+  exit 1
+fi
+trap 'flock -u 9 || true; exec 9>&-' EXIT
 
 RUNTIME_ENV_FILE=".runtime.env"
 if [ ! -f "$RUNTIME_ENV_FILE" ]; then
@@ -38,9 +27,23 @@ if [ ! -f "$RUNTIME_ENV_FILE" ]; then
   exit 1
 fi
 
-compose_project_name="$(awk -F= '$1 == "COMPOSE_PROJECT_NAME" { print substr($0, index($0, "=") + 1); exit }' "$RUNTIME_ENV_FILE")"
-if [ -z "$compose_project_name" ]; then
-  echo "${RUNTIME_ENV_FILE} no contiene el proyecto Compose original." >&2
+read_runtime_value() {
+  awk -F= -v key="$1" '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$RUNTIME_ENV_FILE"
+}
+
+compose_project_name="$(read_runtime_value COMPOSE_PROJECT_NAME)"
+saved_context="$(read_runtime_value DOCKER_CONTEXT_NAME)"
+saved_endpoint="$(read_runtime_value DOCKER_ENDPOINT)"
+current_context="$(docker context show)"
+current_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_context")"
+
+if [ -z "$compose_project_name" ] || [ -z "$saved_context" ] || [ -z "$saved_endpoint" ]; then
+  echo "${RUNTIME_ENV_FILE} está incompleto; no se elimina para permitir recuperación manual." >&2
+  exit 1
+fi
+if [ "$saved_context" != "$current_context" ] || [ "$saved_endpoint" != "$current_endpoint" ]; then
+  echo "El contexto Docker actual no coincide con el contexto que creó el entorno." >&2
+  echo "Contexto guardado: ${saved_context}; contexto actual: ${current_context}." >&2
   exit 1
 fi
 
