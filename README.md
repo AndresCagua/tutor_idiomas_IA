@@ -44,3 +44,15 @@ mypy src
 ```
 
 No se requiere una clave de IA para este slice. Las integraciones externas se agregarán detrás de puertos en slices posteriores.
+
+## Persistencia local
+
+Slice 2 agrega sesiones y mensajes con SQLAlchemy 2 asíncrono y SQLite local. La base por defecto se guarda en `backend/tutor.db`; se puede cambiar con `TUTOR_DATABASE_URL`.
+
+Desde `backend`, crear la base vacía y aplicar la migración con:
+
+```bash
+alembic upgrade head
+```
+
+La API expone `POST /api/v1/sessions`, `GET /api/v1/sessions` y `GET /api/v1/sessions/{session_id}`. Los objetivos válidos son `conversation`, `technical_interview`, `grammar` y `vocabulary`.

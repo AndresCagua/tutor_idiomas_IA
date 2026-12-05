@@ -9,6 +9,7 @@ from tutor.presentation.http.errors import (
     validation_error_handler,
 )
 from tutor.presentation.http.health import router as health_router
+from tutor.presentation.http.sessions import router as sessions_router
 
 
 def create_app() -> FastAPI:
@@ -24,6 +25,7 @@ def create_app() -> FastAPI:
     application.add_exception_handler(HTTPException, http_exception_handler)
     application.add_exception_handler(Exception, unexpected_error_handler)
     application.include_router(health_router)
+    application.include_router(sessions_router)
     return application
 
 

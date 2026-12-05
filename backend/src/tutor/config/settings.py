@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     app_name: str = "Tutor de inglés API"
     environment: str = "development"
     log_level: str = "INFO"
+    database_url: str = "sqlite+aiosqlite:///./tutor.db"
 
     model_config = SettingsConfigDict(
         env_prefix="TUTOR_",
