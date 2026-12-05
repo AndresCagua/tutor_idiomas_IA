@@ -43,7 +43,7 @@ ruff check .
 mypy src
 ```
 
-No se requiere una clave de IA para este slice. Las integraciones externas se agregarán detrás de puertos en slices posteriores.
+La conversación requiere `TUTOR_GEMINI_API_KEY` para usar Gemini. Los tests usan un gateway falso o un transporte HTTP simulado y no consumen cuota real.
 
 ## Persistencia local
 

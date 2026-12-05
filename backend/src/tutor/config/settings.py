@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     environment: str = "development"
     log_level: str = "INFO"
     database_url: str = "sqlite+aiosqlite:///./tutor.db"
+    gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com"
+    gemini_model: str = "gemini-2.0-flash"
+    gemini_timeout_seconds: float = 10.0
+    gemini_max_retries: int = 1
 
     model_config = SettingsConfigDict(
         env_prefix="TUTOR_",

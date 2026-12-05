@@ -40,3 +40,9 @@ class SqlAlchemySessionRepository:
         )
         model = result.scalar_one_or_none()
         return to_domain(model) if model is not None else None
+
+    async def save(self, entity: PracticeSession) -> PracticeSession:
+        model = to_model(entity)
+        await self._session.merge(model)
+        await self._session.commit()
+        return entity
