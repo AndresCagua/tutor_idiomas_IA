@@ -27,6 +27,11 @@ read_runtime_value() {
   awk -F= -v key="$1" '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$RUNTIME_ENV_FILE"
 }
 
+if [ -z "${TUTOR_ACCESS_TOKENS:-}" ]; then
+  echo "TUTOR_ACCESS_TOKENS debe definir al menos un token antes de iniciar." >&2
+  exit 1
+fi
+
 current_docker_context="$(docker context show)"
 current_docker_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_docker_context")"
 docker_compose() {
@@ -88,8 +93,8 @@ PY
 )"
 BACKEND_HOST_PORT="$(find_free_port "${BACKEND_PORT_START:-18000}")"
 COMPOSE_PROJECT_NAME="$default_project_name"
-printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\n' \
-  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" > "$RUNTIME_ENV_FILE"
+printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\nTUTOR_ACCESS_TOKENS=%s\n' \
+  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" > "$RUNTIME_ENV_FILE"
 
 compose() {
   docker_compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"

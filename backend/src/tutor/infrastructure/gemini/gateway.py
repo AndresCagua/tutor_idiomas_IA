@@ -45,8 +45,13 @@ class GeminiGateway:
                     await asyncio.sleep(0.1 * (attempt + 1))
                     continue
                 raise RuntimeError("Gemini rechazó la solicitud.") from exc
-            except (httpx.RequestError, KeyError, IndexError, TypeError, ValueError) as exc:
+            except httpx.RequestError as exc:
+                if attempt + 1 < attempts:
+                    await asyncio.sleep(0.1 * (attempt + 1))
+                    continue
                 raise RuntimeError("Gemini no está disponible.") from exc
+            except (KeyError, IndexError, TypeError, ValueError) as exc:
+                raise RuntimeError("Gemini devolvió una respuesta inválida.") from exc
         raise RuntimeError("Gemini no está disponible.")
 
     async def close(self) -> None:

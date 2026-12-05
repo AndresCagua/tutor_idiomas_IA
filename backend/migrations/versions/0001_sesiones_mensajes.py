@@ -10,27 +10,32 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "practice_sessions",
-        sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("goal", sa.String(length=50), nullable=False),
-        sa.Column("level", sa.String(length=50), nullable=False),
-        sa.Column("owner_id", sa.String(length=100), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    op.create_table(
-        "practice_messages",
-        sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("session_id", sa.Uuid(), nullable=False),
-        sa.Column("role", sa.String(length=20), nullable=False),
-        sa.Column("content", sa.Text(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(["session_id"], ["practice_sessions.id"]),
-        sa.PrimaryKeyConstraint("id"),
-    )
+    inspector = sa.inspect(op.get_bind())
+    with op.get_context().begin_transaction():
+        if not inspector.has_table("practice_sessions"):
+            op.create_table(
+                "practice_sessions",
+                sa.Column("id", sa.Uuid(), nullable=False),
+                sa.Column("goal", sa.String(length=50), nullable=False),
+                sa.Column("level", sa.String(length=50), nullable=False),
+                sa.Column("owner_id", sa.String(length=100), nullable=False),
+                sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+                sa.PrimaryKeyConstraint("id"),
+            )
+        if not inspector.has_table("practice_messages"):
+            op.create_table(
+                "practice_messages",
+                sa.Column("id", sa.Uuid(), nullable=False),
+                sa.Column("session_id", sa.Uuid(), nullable=False),
+                sa.Column("role", sa.String(length=20), nullable=False),
+                sa.Column("content", sa.Text(), nullable=False),
+                sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+                sa.ForeignKeyConstraint(["session_id"], ["practice_sessions.id"]),
+                sa.PrimaryKeyConstraint("id"),
+            )
 
 
 def downgrade() -> None:
-    op.drop_table("practice_messages")
-    op.drop_table("practice_sessions")
+    with op.get_context().begin_transaction():
+        op.drop_table("practice_messages")
+        op.drop_table("practice_sessions")
