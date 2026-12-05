@@ -7,7 +7,7 @@ services:
       TUTOR_ENVIRONMENT: ${TUTOR_ENVIRONMENT:-development}
       TUTOR_LOG_LEVEL: ${TUTOR_LOG_LEVEL:-INFO}
     ports:
-      - "${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:8000"
+      - "127.0.0.1:${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 5s

@@ -9,12 +9,14 @@ El Slice 1 implementa el bootstrap del backend y su ejecución local conteneriza
 ## Requisitos
 
 - Docker y Docker Compose.
+- `python3` para ejecutar `scripts/start-local.sh`.
+- `curl` para que el script pueda comprobar el health check.
 - Python 3.11 o superior para ejecutar checks locales.
 - Git.
 
 ## Ejecutar el backend
 
-El script selecciona un puerto publicado libre en cada arranque. No configures un puerto fijo en el código ni en Compose.
+`scripts/start-local.sh` requiere `python3` y `curl`, selecciona un puerto publicado libre en cada arranque. No configures un puerto fijo en el código ni en Compose.
 
 ```bash
 ./scripts/start-local.sh
