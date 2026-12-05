@@ -7,6 +7,8 @@ import httpx
 
 from tutor.config.settings import Settings
 
+_TRANSIENT_STATUS_CODES = {429, 500, 502, 503, 504}
+
 
 class GeminiGateway:
     def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None) -> None:
@@ -31,18 +33,20 @@ class GeminiGateway:
                     headers={"x-goog-api-key": self._settings.gemini_api_key},
                     json=payload,
                 )
-                if response.status_code in {429, 500, 502, 503, 504} and attempt + 1 < attempts:
-                    await asyncio.sleep(0.1 * (attempt + 1))
-                    continue
                 response.raise_for_status()
                 data: Any = response.json()
                 text = data["candidates"][0]["content"]["parts"][0]["text"]
                 if not isinstance(text, str) or not text.strip():
                     raise RuntimeError("Gemini devolvió una respuesta vacía.")
                 return text.strip()
-            except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-                if attempt + 1 >= attempts:
-                    raise RuntimeError("Gemini no está disponible.") from exc
+            except httpx.HTTPStatusError as exc:
+                code = exc.response.status_code
+                if code in _TRANSIENT_STATUS_CODES and attempt + 1 < attempts:
+                    await asyncio.sleep(0.1 * (attempt + 1))
+                    continue
+                raise RuntimeError("Gemini rechazó la solicitud.") from exc
+            except (httpx.RequestError, KeyError, IndexError, TypeError, ValueError) as exc:
+                raise RuntimeError("Gemini no está disponible.") from exc
         raise RuntimeError("Gemini no está disponible.")
 
     async def close(self) -> None:

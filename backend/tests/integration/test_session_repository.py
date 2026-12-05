@@ -18,11 +18,11 @@ async def test_repository_creates_lists_and_gets_session() -> None:
     async with factory() as database_session:
         repository = SqlAlchemySessionRepository(database_session)
         created = await repository.add(
-            PracticeSession(goal=PracticeGoal.VOCABULARY, level="A2")
+            PracticeSession(goal=PracticeGoal.VOCABULARY, level="A2", owner_id="user-a")
         )
-        listed = await repository.list_recent()
-        found = await repository.get(created.id)
-        missing = await repository.get(uuid4())
+        listed = await repository.list_recent("user-a")
+        found = await repository.get(created.id, "user-a")
+        missing = await repository.get(uuid4(), "user-a")
 
     await engine.dispose()
     assert len(listed) == 1

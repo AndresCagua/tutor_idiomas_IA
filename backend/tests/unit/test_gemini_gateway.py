@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from tutor.config.settings import Settings
 from tutor.infrastructure.gemini.gateway import GeminiGateway
@@ -18,6 +19,29 @@ async def test_gateway_parses_gemini_response() -> None:
 
     assert await gateway.generate_reply("prompt") == "Hello!"
     await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gateway_rejects_non_transient_failure_without_retry() -> None:
+    attempts = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(401)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    gateway = GeminiGateway(Settings(gemini_api_key="test-key", gemini_max_retries=3), client)
+
+    with pytest.raises(RuntimeError, match="rechazó"):
+        await gateway.generate_reply("prompt")
+    assert attempts == 1
+    await client.aclose()
+
+
+def test_settings_rejects_non_https_gemini_url() -> None:
+    with pytest.raises(ValidationError):
+        Settings(gemini_base_url="http://insecure.test")
 
 
 @pytest.mark.asyncio

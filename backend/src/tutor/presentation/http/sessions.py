@@ -4,13 +4,14 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tutor.application.use_cases import CreateSession, GetSession, ListSessions
 from tutor.domain.entities import MessageRole, PracticeGoal, PracticeSession
 from tutor.infrastructure.database import get_session as get_database_session
 from tutor.infrastructure.repositories import SqlAlchemySessionRepository
+from tutor.presentation.http.auth import AuthenticatedUser, current_user
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sesiones"])
 
@@ -18,6 +19,13 @@ router = APIRouter(prefix="/api/v1/sessions", tags=["sesiones"])
 class CreateSessionRequest(BaseModel):
     goal: PracticeGoal
     level: str = Field(min_length=1, max_length=50)
+
+    @field_validator("level")
+    @classmethod
+    def reject_blank_level(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("El nivel no puede estar vacío.")
+        return value.strip()
 
 
 class MessageResponse(BaseModel):
@@ -49,27 +57,30 @@ def response(session: PracticeSession) -> SessionResponse:
 @router.post("", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
 async def create_session(
     request: CreateSessionRequest,
+    user: AuthenticatedUser = Depends(current_user),
     repo: SqlAlchemySessionRepository = Depends(repository),
 ) -> SessionResponse:
-    entity = await CreateSession(repo).execute(request.goal, request.level)
+    entity = await CreateSession(repo).execute(request.goal, request.level, user.user_id)
     return response(entity)
 
 
 @router.get("", response_model=list[SessionResponse])
 async def list_sessions(
     limit: int = Query(default=50, ge=1, le=100),
+    user: AuthenticatedUser = Depends(current_user),
     repo: SqlAlchemySessionRepository = Depends(repository),
 ) -> list[SessionResponse]:
-    entities = await ListSessions(repo).execute(limit)
+    entities = await ListSessions(repo).execute(user.user_id, limit)
     return [response(entity) for entity in entities]
 
 
 @router.get("/{session_id}", response_model=SessionResponse)
 async def get_session_endpoint(
     session_id: UUID,
+    user: AuthenticatedUser = Depends(current_user),
     repo: SqlAlchemySessionRepository = Depends(repository),
 ) -> SessionResponse:
-    entity = await GetSession(repo).execute(session_id)
+    entity = await GetSession(repo).execute(session_id, user.user_id)
     if entity is None:
         raise HTTPException(status_code=404, detail="La sesión no existe.")
     return response(entity)

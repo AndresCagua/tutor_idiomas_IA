@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from tutor.domain.entities import PracticeSession
 from tutor.infrastructure.mappers import to_domain, to_model
-from tutor.infrastructure.models import SessionModel
+from tutor.infrastructure.models import MessageModel, SessionModel
 
 
 class SqlAlchemySessionRepository:
@@ -23,26 +23,47 @@ class SqlAlchemySessionRepository:
         await self._session.refresh(model, attribute_names=["messages"])
         return to_domain(model)
 
-    async def list_recent(self, limit: int = 50) -> Sequence[PracticeSession]:
+    async def list_recent(self, owner_id: str, limit: int = 50) -> Sequence[PracticeSession]:
         result = await self._session.execute(
             select(SessionModel)
             .options(selectinload(SessionModel.messages))
+            .where(SessionModel.owner_id == owner_id)
             .order_by(SessionModel.created_at.desc())
             .limit(limit)
         )
         return [to_domain(model) for model in result.scalars().unique().all()]
 
-    async def get(self, session_id: UUID) -> PracticeSession | None:
+    async def get(self, session_id: UUID, owner_id: str) -> PracticeSession | None:
         result = await self._session.execute(
             select(SessionModel)
             .options(selectinload(SessionModel.messages))
-            .where(SessionModel.id == session_id)
+            .where(SessionModel.id == session_id, SessionModel.owner_id == owner_id)
         )
         model = result.scalar_one_or_none()
         return to_domain(model) if model is not None else None
 
-    async def save(self, entity: PracticeSession) -> PracticeSession:
-        model = to_model(entity)
-        await self._session.merge(model)
+    async def save(self, entity: PracticeSession, owner_id: str) -> PracticeSession:
+        """Agrega solo mensajes nuevos dentro de una transacción bloqueada."""
+
+        result = await self._session.execute(
+            select(SessionModel)
+            .options(selectinload(SessionModel.messages))
+            .where(SessionModel.id == entity.id, SessionModel.owner_id == owner_id)
+            .with_for_update()
+        )
+        model = result.scalar_one_or_none()
+        if model is None:
+            raise LookupError("La sesión no existe.")
+        known_ids = {message.id for message in model.messages}
+        for message in entity.messages:
+            if message.id not in known_ids:
+                model.messages.append(
+                    MessageModel(
+                        id=message.id,
+                        role=message.role,
+                        content=message.content,
+                        created_at=message.created_at,
+                    )
+                )
         await self._session.commit()
-        return entity
+        return to_domain(model)

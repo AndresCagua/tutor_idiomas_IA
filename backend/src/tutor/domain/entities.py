@@ -48,11 +48,16 @@ class PracticeSession:
 
     goal: PracticeGoal
     level: str
+    owner_id: str
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=_now)
     messages: list[PracticeMessage] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        if not self.owner_id.strip():
+            raise ValueError("El propietario no puede estar vacío.")
+        if len(self.owner_id) > 100:
+            raise ValueError("El propietario no puede superar 100 caracteres.")
         if not self.level.strip():
             raise ValueError("El nivel no puede estar vacío.")
         if len(self.level) > 50:

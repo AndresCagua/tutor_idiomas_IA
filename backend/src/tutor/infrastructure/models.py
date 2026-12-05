@@ -21,6 +21,7 @@ class SessionModel(Base):
         Enum(PracticeGoal, native_enum=False), nullable=False
     )
     level: Mapped[str] = mapped_column(String(50), nullable=False)
+    owner_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     messages: Mapped[list["MessageModel"]] = relationship(
         back_populates="session", cascade="all, delete-orphan", order_by="MessageModel.created_at"

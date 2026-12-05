@@ -17,6 +17,13 @@ El Slice 1 implementa el bootstrap del backend y su ejecución local conteneriza
 
 ## Ejecutar el backend
 
+Antes del primer arranque, configurá las variables sin subirlas al repositorio:
+
+```bash
+export TUTOR_ACCESS_TOKENS='cambia-este-token=usuario-local'
+export TUTOR_GEMINI_API_KEY=''
+```
+
 `scripts/start-local.sh` requiere Bash 4, `flock`, `python3` y `curl`; selecciona un puerto publicado libre y deriva un nombre Compose distinto para cada checkout en cada arranque. No configures un puerto fijo ni compartas el nombre del proyecto Compose entre checkouts.
 
 ```bash
@@ -43,13 +50,11 @@ ruff check .
 mypy src
 ```
 
-La conversación requiere `TUTOR_GEMINI_API_KEY` para usar Gemini. Los tests usan un gateway falso o un transporte HTTP simulado y no consumen cuota real.
+La conversación requiere `TUTOR_GEMINI_API_KEY` para usar Gemini. Docker Compose transmite esa variable al contenedor sin incorporarla a la imagen. Los endpoints de sesiones y mensajes requieren `Authorization: Bearer <token>`; el formato de desarrollo es `token=usuario` en `TUTOR_ACCESS_TOKENS`. Los tests usan un gateway falso o un transporte HTTP simulado y no consumen cuota real.
 
 ## Persistencia local
 
-Slice 2 agrega sesiones y mensajes con SQLAlchemy 2 asíncrono y SQLite local. La base por defecto se guarda en `backend/tutor.db`; se puede cambiar con `TUTOR_DATABASE_URL`.
-
-Desde `backend`, crear la base vacía y aplicar la migración con:
+Slice 2 agrega sesiones y mensajes con SQLAlchemy 2 asíncrono y SQLite. Docker Compose ejecuta `alembic upgrade head` dentro del contenedor usando la misma `TUTOR_DATABASE_URL` que la aplicación y persiste `/app/data/tutor.db` en un volumen nombrado. Para checks locales, desde `backend`, configurar `TUTOR_DATABASE_URL` si hace falta y ejecutar:
 
 ```bash
 alembic upgrade head

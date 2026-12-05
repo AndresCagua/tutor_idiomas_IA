@@ -12,8 +12,8 @@ class SendMessage:
         self._repository = repository
         self._gateway = gateway
 
-    async def execute(self, session_id: UUID, content: str) -> PracticeSession:
-        session = await self._repository.get(session_id)
+    async def execute(self, session_id: UUID, content: str, owner_id: str) -> PracticeSession:
+        session = await self._repository.get(session_id, owner_id)
         if session is None:
             raise LookupError("La sesión no existe.")
         student_message = PracticeMessage(content=content, role=MessageRole.STUDENT)
@@ -21,7 +21,7 @@ class SendMessage:
         tutor_content = await self._gateway.generate_reply(prompt)
         session.add_message(student_message)
         session.add_message(PracticeMessage(content=tutor_content, role=MessageRole.TUTOR))
-        return await self._repository.save(session)
+        return await self._repository.save(session, owner_id)
 
     def _build_prompt(self, session: PracticeSession, message: PracticeMessage) -> str:
         history = "\n".join(

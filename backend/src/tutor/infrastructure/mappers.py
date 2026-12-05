@@ -9,6 +9,7 @@ def to_domain(model: SessionModel) -> PracticeSession:
         id=model.id,
         goal=model.goal,
         level=model.level,
+        owner_id=model.owner_id,
         created_at=model.created_at,
         messages=[
             PracticeMessage(
@@ -27,6 +28,7 @@ def to_model(entity: PracticeSession) -> SessionModel:
         id=entity.id,
         goal=entity.goal,
         level=entity.level,
+        owner_id=entity.owner_id,
         created_at=entity.created_at,
         messages=[
             MessageModel(
