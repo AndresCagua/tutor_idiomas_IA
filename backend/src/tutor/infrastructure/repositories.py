@@ -25,13 +25,27 @@ class SqlAlchemySessionRepository:
 
     async def list_recent(self, owner_id: str, limit: int = 50) -> Sequence[PracticeSession]:
         result = await self._session.execute(
-            select(SessionModel)
-            .options(selectinload(SessionModel.messages))
+            select(
+                SessionModel.id,
+                SessionModel.goal,
+                SessionModel.level,
+                SessionModel.owner_id,
+                SessionModel.created_at,
+            )
             .where(SessionModel.owner_id == owner_id)
             .order_by(SessionModel.created_at.desc())
             .limit(limit)
         )
-        return [to_domain(model) for model in result.scalars().unique().all()]
+        return [
+            PracticeSession(
+                id=row.id,
+                goal=row.goal,
+                level=row.level,
+                owner_id=row.owner_id,
+                created_at=row.created_at,
+            )
+            for row in result
+        ]
 
     async def get(self, session_id: UUID, owner_id: str) -> PracticeSession | None:
         result = await self._session.execute(

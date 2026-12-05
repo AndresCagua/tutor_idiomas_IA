@@ -43,6 +43,13 @@ class SessionResponse(BaseModel):
     messages: list[MessageResponse]
 
 
+class SessionSummaryResponse(BaseModel):
+    id: UUID
+    goal: PracticeGoal
+    level: str
+    created_at: datetime
+
+
 async def repository(
     session: AsyncSession = Depends(get_database_session),
 ) -> SqlAlchemySessionRepository:
@@ -52,6 +59,10 @@ async def repository(
 def response(session: PracticeSession) -> SessionResponse:
     # La entidad se mantiene aislada de los schemas públicos de FastAPI.
     return SessionResponse.model_validate(session, from_attributes=True)
+
+
+def summary_response(session: PracticeSession) -> SessionSummaryResponse:
+    return SessionSummaryResponse.model_validate(session, from_attributes=True)
 
 
 @router.post("", response_model=SessionResponse, status_code=status.HTTP_201_CREATED)
@@ -64,14 +75,14 @@ async def create_session(
     return response(entity)
 
 
-@router.get("", response_model=list[SessionResponse])
+@router.get("", response_model=list[SessionSummaryResponse])
 async def list_sessions(
     limit: int = Query(default=50, ge=1, le=100),
     user: AuthenticatedUser = Depends(current_user),
     repo: SqlAlchemySessionRepository = Depends(repository),
-) -> list[SessionResponse]:
+) -> list[SessionSummaryResponse]:
     entities = await ListSessions(repo).execute(user.user_id, limit)
-    return [response(entity) for entity in entities]
+    return [summary_response(entity) for entity in entities]
 
 
 @router.get("/{session_id}", response_model=SessionResponse)
