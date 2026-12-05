@@ -1,0 +1,30 @@
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
+
+from tutor.config.settings import get_settings
+from tutor.presentation.http.errors import (
+    http_exception_handler,
+    unexpected_error_handler,
+    validation_error_handler,
+)
+from tutor.presentation.http.health import router as health_router
+
+
+def create_app() -> FastAPI:
+    """Construye la aplicación y registra sus adaptadores HTTP."""
+
+    settings = get_settings()
+    application = FastAPI(
+        title=settings.app_name,
+        version="0.1.0",
+        description="API del tutor de inglés.",
+    )
+    application.add_exception_handler(RequestValidationError, validation_error_handler)
+    application.add_exception_handler(HTTPException, http_exception_handler)
+    application.add_exception_handler(Exception, unexpected_error_handler)
+    application.include_router(health_router)
+    return application
+
+
+app = create_app()
