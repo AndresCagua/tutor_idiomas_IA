@@ -93,8 +93,10 @@ PY
 )"
 BACKEND_HOST_PORT="$(find_free_port "${BACKEND_PORT_START:-18000}")"
 COMPOSE_PROJECT_NAME="$default_project_name"
+: > "$RUNTIME_ENV_FILE"
+chmod 600 "$RUNTIME_ENV_FILE"
 printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\nTUTOR_ACCESS_TOKENS=%s\n' \
-  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" > "$RUNTIME_ENV_FILE"
+  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" >> "$RUNTIME_ENV_FILE"
 
 compose() {
   docker_compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"
