@@ -29,6 +29,10 @@ read_runtime_value() {
 
 current_docker_context="$(docker context show)"
 current_docker_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_docker_context")"
+docker_compose() {
+  env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+    docker --context "$current_docker_context" compose "$@"
+}
 
 if [ -f "$RUNTIME_ENV_FILE" ]; then
   existing_project="$(read_runtime_value COMPOSE_PROJECT_NAME)"
@@ -43,7 +47,7 @@ if [ -f "$RUNTIME_ENV_FILE" ]; then
     echo "Contexto guardado: ${existing_context}; contexto actual: ${current_docker_context}." >&2
     exit 1
   fi
-  if ! env -u BACKEND_HOST_PORT env -u COMPOSE_PROJECT_NAME docker compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down; then
+  if ! docker_compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down; then
     echo "No se pudo detener el proyecto anterior; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2
     exit 1
   fi
@@ -83,12 +87,12 @@ print(f"{slug}_{suffix}")
 PY
 )"
 BACKEND_HOST_PORT="$(find_free_port "${BACKEND_PORT_START:-18000}")"
-COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$default_project_name}"
+COMPOSE_PROJECT_NAME="$default_project_name"
 printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\n' \
   "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" > "$RUNTIME_ENV_FILE"
 
 compose() {
-  env -u BACKEND_HOST_PORT env -u COMPOSE_PROJECT_NAME docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"
+  docker_compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"
 }
 
 cleanup_after_failure() {

@@ -17,7 +17,7 @@ El Slice 1 implementa el bootstrap del backend y su ejecución local conteneriza
 
 ## Ejecutar el backend
 
-`scripts/start-local.sh` requiere Bash 4, `flock`, `python3` y `curl`; selecciona un puerto publicado libre y deriva un nombre Compose distinto para cada checkout en cada arranque. No configures un puerto fijo en el código ni en Compose. Podés sobrescribir `COMPOSE_PROJECT_NAME` explícitamente cuando necesites compartir un proyecto.
+`scripts/start-local.sh` requiere Bash 4, `flock`, `python3` y `curl`; selecciona un puerto publicado libre y deriva un nombre Compose distinto para cada checkout en cada arranque. No configures un puerto fijo ni compartas el nombre del proyecto Compose entre checkouts.
 
 ```bash
 ./scripts/start-local.sh

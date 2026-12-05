@@ -37,17 +37,32 @@ saved_endpoint="$(read_runtime_value DOCKER_ENDPOINT)"
 current_context="$(docker context show)"
 current_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_context")"
 
-if [ -z "$compose_project_name" ] || [ -z "$saved_context" ] || [ -z "$saved_endpoint" ]; then
-  echo "${RUNTIME_ENV_FILE} está incompleto; no se elimina para permitir recuperación manual." >&2
+if [ -z "$compose_project_name" ]; then
+  echo "${RUNTIME_ENV_FILE} no contiene el proyecto Compose; no se elimina para permitir recuperación manual." >&2
   exit 1
 fi
+
+# Los archivos legacy no registraban el daemon; solo se limpian contra el contexto actual.
+if [ -z "$saved_context" ] || [ -z "$saved_endpoint" ]; then
+  echo "Runtime legacy detectado; se usará únicamente el contexto Docker actual (${current_context})." >&2
+  if env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+      docker --context "$current_context" compose -p "$compose_project_name" --env-file "$RUNTIME_ENV_FILE" down; then
+    rm -f "$RUNTIME_ENV_FILE"
+  else
+    echo "No se pudo detener el runtime legacy; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 if [ "$saved_context" != "$current_context" ] || [ "$saved_endpoint" != "$current_endpoint" ]; then
   echo "El contexto Docker actual no coincide con el contexto que creó el entorno." >&2
   echo "Contexto guardado: ${saved_context}; contexto actual: ${current_context}." >&2
   exit 1
 fi
 
-if env -u BACKEND_HOST_PORT env -u COMPOSE_PROJECT_NAME docker compose -p "$compose_project_name" --env-file "$RUNTIME_ENV_FILE" down; then
+if env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+    docker --context "$saved_context" compose -p "$compose_project_name" --env-file "$RUNTIME_ENV_FILE" down; then
   rm -f "$RUNTIME_ENV_FILE"
 else
   echo "No se pudo detener Compose; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2
