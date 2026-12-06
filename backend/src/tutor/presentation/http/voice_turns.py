@@ -21,7 +21,15 @@ from tutor.infrastructure.speech import TextFallbackSpeechGateway
 from tutor.presentation.http.auth import AuthenticatedUser, current_user
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["voz"])
-SUPPORTED_MIME_TYPES = {"audio/webm", "audio/ogg", "audio/wav", "audio/m4a"}
+SUPPORTED_MIME_TYPES = {"audio/webm", "audio/ogg", "audio/wav", "audio/m4a", "audio/mp4"}
+
+
+def _normalize_audio_content_type(content_type: str | None) -> str | None:
+    """Remove codec parameters and normalize common browser/container aliases."""
+    if not content_type:
+        return None
+    media_type = content_type.split(";", 1)[0].strip().lower()
+    return "audio/m4a" if media_type == "audio/mp4" else media_type
 
 
 class VoiceTurnResponse(BaseModel):
@@ -68,7 +76,8 @@ async def voice_turn(
     analysis: SpeechAnalysisGateway = Depends(analysis_gateway),
     synthesis: SpeechSynthesisGateway = Depends(synthesis_gateway),
 ) -> VoiceTurnResponse:
-    if audio.content_type not in SUPPORTED_MIME_TYPES:
+    content_type = _normalize_audio_content_type(audio.content_type)
+    if content_type is None or content_type not in SUPPORTED_MIME_TYPES:
         raise HTTPException(status_code=415, detail="Tipo de audio no soportado.")
     settings = get_settings()
     content_length = audio.headers.get("content-length")
@@ -92,7 +101,7 @@ async def voice_turn(
     try:
         result = await ProcessVoiceTurn(
             SqlAlchemySessionRepository(database_session), analysis, synthesis
-        ).execute(session_id, user.user_id, data, audio.content_type, language)
+        ).execute(session_id, user.user_id, data, content_type, language)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RuntimeError as exc:
