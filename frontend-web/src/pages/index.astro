@@ -25,7 +25,7 @@ import '../styles/global.css';
           <div id="sessions" class="session-list" aria-live="polite">
             <p class="muted">Cargando sesiones…</p>
           </div>
-          <form id="access-token" class="token-form">
+          <form id="access-token" class="token-form" method="post" action="" onsubmit="return false;">
             <label>Token de acceso<input name="token" type="password" autocomplete="off" required /></label>
             <button type="submit">Guardar token</button>
           </form>
@@ -49,6 +49,7 @@ import '../styles/global.css';
       let api = createApi({ baseUrl, token: localStorage.getItem('tutor-token') || '' });
       let activeView = 'conversation';
       let selectionVersion = 0;
+      let tokenVersion = 0;
       const sessions = document.querySelector('#sessions') as HTMLElement;
       const panel = document.querySelector('#panel') as HTMLElement;
       const notice = document.querySelector('#notice') as HTMLElement;
@@ -79,7 +80,10 @@ import '../styles/global.css';
           showNotice('Enviando mensaje…');
           try {
             const session = await api.sendMessage(sessionId, content);
-            if (selectionVersion === requestVersion && activeView === 'conversation' && current?.id === sessionId) renderSession(session);
+            if (selectionVersion === requestVersion && current?.id === sessionId) {
+              current = session;
+              if (activeView === 'conversation') renderSession(session);
+            }
             showNotice();
           } catch (error) {
             showNotice(error instanceof Error ? error.message : 'No se pudo enviar el mensaje.');
@@ -92,7 +96,20 @@ import '../styles/global.css';
         document.querySelector('#messages')?.scrollTo({ top: 99999 });
       }
 
-      async function loadSessions() { sessions.innerHTML = '<p class="muted">Cargando sesiones…</p>'; try { const items = await api.listSessions(); sessions.innerHTML = items.length ? items.map((item) => `<button class="session-item" data-id="${item.id}"><strong>${labels[item.goal]}</strong><span>${escapeHtml(item.level)} · ${formatDate(item.created_at)}</span></button>`).join('') : '<p class="muted">Aún no tienes sesiones. Crea la primera.</p>'; sessions.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((button) => button.addEventListener('click', () => openSession(button.dataset.id!))); } catch (error) { sessions.innerHTML = '<p class="error">No se pudieron cargar las sesiones.</p>'; showNotice(error instanceof Error ? error.message : 'Revisa la conexión con el backend.'); } }
+      async function loadSessions() {
+        const requestTokenVersion = tokenVersion;
+        sessions.innerHTML = '<p class="muted">Cargando sesiones…</p>';
+        try {
+          const items = await api.listSessions();
+          if (requestTokenVersion !== tokenVersion) return;
+          sessions.innerHTML = items.length ? items.map((item) => `<button class="session-item" data-id="${item.id}"><strong>${labels[item.goal]}</strong><span>${escapeHtml(item.level)} · ${formatDate(item.created_at)}</span></button>`).join('') : '<p class="muted">Aún no tienes sesiones. Crea la primera.</p>';
+          sessions.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((button) => button.addEventListener('click', () => openSession(button.dataset.id!)));
+        } catch (error) {
+          if (requestTokenVersion !== tokenVersion) return;
+          sessions.innerHTML = '<p class="error">No se pudieron cargar las sesiones.</p>';
+          showNotice(error instanceof Error ? error.message : 'Revisa la conexión con el backend.');
+        }
+      }
       async function openSession(id: string) {
         const requestVersion = ++selectionVersion;
         activeView = 'conversation';
@@ -109,10 +126,56 @@ import '../styles/global.css';
         }
       }
 
-      document.querySelector('#new-session')?.addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget as HTMLFormElement; const data = new FormData(form); const level = String(data.get('level') || '').trim(); if (!level) return; const button = form.querySelector('button') as HTMLButtonElement; button.disabled = true; showNotice('Creando sesión…'); try { const session = await api.createSession(data.get('goal') as PracticeGoal, level); await loadSessions(); renderSession(session); showNotice(); } catch (error) { showNotice(error instanceof Error ? error.message : 'No se pudo crear la sesión.'); } finally { button.disabled = false; } });
-      document.querySelector('#access-token')?.addEventListener('submit', (event) => { event.preventDefault(); const form = event.currentTarget as HTMLFormElement; const token = String(new FormData(form).get('token') || '').trim(); if (!token) return; localStorage.setItem('tutor-token', token); api = createApi({ baseUrl, token }); showNotice('Token guardado en este navegador.'); loadSessions(); });
+      document.querySelector('#new-session')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
+        const data = new FormData(form);
+        const level = String(data.get('level') || '').trim();
+        const requestVersion = selectionVersion;
+        if (!level) return;
+        const button = form.querySelector('button') as HTMLButtonElement;
+        button.disabled = true;
+        showNotice('Creando sesión…');
+        try {
+          const session = await api.createSession(data.get('goal') as PracticeGoal, level);
+          if (selectionVersion !== requestVersion) return;
+          activeView = 'conversation';
+          document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item.getAttribute('data-view') === 'conversation'));
+          await loadSessions();
+          if (selectionVersion === requestVersion) renderSession(session);
+          showNotice();
+        } catch (error) {
+          showNotice(error instanceof Error ? error.message : 'No se pudo crear la sesión.');
+        } finally {
+          button.disabled = false;
+        }
+      });
+      document.querySelector('#access-token')?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
+        const token = String(new FormData(form).get('token') || '').trim();
+        if (!token) return;
+        tokenVersion += 1;
+        selectionVersion += 1;
+        current = null;
+        activeView = 'conversation';
+        panel.innerHTML = '<div class="empty"><h2>Elige o crea una sesión</h2><p>Tu práctica aparecerá aquí.</p></div>';
+        document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item.getAttribute('data-view') === 'conversation'));
+        localStorage.setItem('tutor-token', token);
+        api = createApi({ baseUrl, token });
+        showNotice('Token guardado en este navegador.');
+        loadSessions();
+      });
       document.querySelector('#refresh')?.addEventListener('click', () => loadSessions());
-      document.querySelectorAll<HTMLButtonElement>('.tab').forEach((tab) => tab.addEventListener('click', () => { activeView = tab.dataset.view || 'conversation'; selectionVersion += 1; document.querySelectorAll('.tab').forEach((item) => item.classList.remove('active')); tab.classList.add('active'); if (activeView !== 'conversation') panel.innerHTML = `<div class="empty"><span class="empty-icon">◌</span><h2>${activeView === 'correction' ? 'Corrección' : 'Ejercicios'}</h2><p>La navegación está lista para conectar estos endpoints de práctica.</p></div>`; else if (current) renderSession(current); }));
+      document.querySelectorAll<HTMLButtonElement>('.tab').forEach((tab) => tab.addEventListener('click', () => {
+        const requestedView = tab.dataset.view || 'conversation';
+        if (requestedView === activeView) return;
+        activeView = requestedView;
+        selectionVersion += 1;
+        document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item === tab));
+        if (activeView !== 'conversation') panel.innerHTML = `<div class="empty"><span class="empty-icon">◌</span><h2>${activeView === 'correction' ? 'Corrección' : 'Ejercicios'}</h2><p>La navegación está lista para conectar estos endpoints de práctica.</p></div>`;
+        else if (current) renderSession(current);
+      }));
       const tokenInput = document.querySelector('#access-token input') as HTMLInputElement | null;
       if (tokenInput) tokenInput.value = localStorage.getItem('tutor-token') || '';
       loadSessions();

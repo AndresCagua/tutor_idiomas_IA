@@ -134,14 +134,21 @@ async def evaluate_answer(
     user: AuthenticatedUser = Depends(current_user),
     language_model: LanguageModelGateway = Depends(gateway),
 ) -> EvaluationResponse:
-    exercise = await exercise_repository.get(exercise_id, user.user_id)
-    if exercise is None:
-        raise HTTPException(status_code=404, detail="El ejercicio no existe.")
-    try:
-        result = await EvaluateAnswer(language_model).execute(exercise, request.answer.strip())
-    except InvalidModelOutput as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    await exercise_repository.delete(exercise_id, user.user_id)
-    return evaluation_response(result)
+    async with exercise_repository.lock_for(exercise_id):
+        previous = await exercise_repository.get_evaluation(exercise_id, user.user_id)
+        if previous is not None:
+            return evaluation_response(previous)
+        exercise = await exercise_repository.get(exercise_id, user.user_id)
+        if exercise is None:
+            raise HTTPException(status_code=404, detail="El ejercicio no existe.")
+        try:
+            result = await EvaluateAnswer(language_model).execute(
+                exercise, request.answer.strip()
+            )
+        except InvalidModelOutput as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        await exercise_repository.save_evaluation(result, user.user_id)
+        await exercise_repository.delete(exercise_id, user.user_id)
+        return evaluation_response(result)

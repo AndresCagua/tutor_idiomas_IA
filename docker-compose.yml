@@ -9,7 +9,7 @@ services:
       TUTOR_GEMINI_API_KEY: ${TUTOR_GEMINI_API_KEY:-}
       TUTOR_ACCESS_TOKENS: ${TUTOR_ACCESS_TOKENS:?TUTOR_ACCESS_TOKENS debe definir token=usuario}
       TUTOR_DATABASE_URL: ${TUTOR_DATABASE_URL:-sqlite+aiosqlite:///./data/tutor.db}
-      TUTOR_FRONTEND_ORIGIN: http://127.0.0.1:${FRONTEND_HOST_PORT:?FRONTEND_HOST_PORT debe ser asignado por scripts/start-local.sh}
+      TUTOR_FRONTEND_ORIGINS: http://127.0.0.1:${FRONTEND_HOST_PORT:?FRONTEND_HOST_PORT debe ser asignado por scripts/start-local.sh},http://localhost:4321
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:8000"
     volumes:

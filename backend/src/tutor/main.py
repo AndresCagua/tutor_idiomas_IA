@@ -24,10 +24,11 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description="API del tutor de inglés.",
     )
-    if settings.frontend_origin:
+    origins = [origin.strip() for origin in settings.frontend_origins.split(",") if origin.strip()]
+    if origins:
         application.add_middleware(
             CORSMiddleware,
-            allow_origins=[settings.frontend_origin],
+            allow_origins=origins,
             allow_credentials=False,
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "Accept"],

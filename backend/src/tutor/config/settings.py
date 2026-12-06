@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     gemini_timeout_seconds: float = 10.0
     gemini_max_retries: int = 1
     access_tokens: str = ""
-    frontend_origin: str = ""
+    frontend_origins: str = "http://localhost:4321"
 
     @field_validator("gemini_base_url")
     @classmethod
