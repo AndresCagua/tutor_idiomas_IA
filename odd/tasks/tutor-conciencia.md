@@ -30,7 +30,7 @@ El texto del ejercicio, su estado y los intentos/feedback textuales pueden persi
 - T4 [S5] Persistir estado textual sin audio y adaptar API/clientes — route: inline — commit: pendiente
 - T5 [S1-S5] Documentar slices y validar flujo end-to-end — route: inline — commit: pendiente
 
-Estado de validación: implementación completada; la prueba real del primer turno respondió con ejercicio, texto esperado y siguiente paso. El segundo turno respondió HTTP 200 en una sesión válida, pero la respuesta HTTP actual no expone la colección de intentos; queda pendiente una verificación pública específica de recuperación de intentos. Hubo además un 503 transitorio del proveedor Gemini durante una corrida consecutiva.
+Estado de validación: implementación completada; la prueba real del primer turno respondió HTTP 200 con ejercicio, texto esperado y siguiente paso. Una segunda prueba real en la misma sesión respondió HTTP 200 con feedback y siguiente paso. La recuperación de sesión respondió HTTP 200 con cuatro mensajes y el resumen del ejercicio. La fila persistida contiene un intento textual y no contiene campos de audio; la respuesta pública continúa exponiendo el resumen del ejercicio, no la colección completa de intentos. Hubo además 503 transitorios del proveedor Gemini durante algunas corridas consecutivas, sin impedir la validación final.
 
 Criterio de persistencia: el agregado y el repositorio guardan únicamente el JSON textual de `oral_exercise`; no se persisten audios.
 
@@ -44,3 +44,6 @@ La exploración confirmó que el estado actual solo persiste sesiones y mensajes
 
 ### L3
 La implementación agregó generación contextual, evaluación posterior contra `expected_text`, próximo paso pedagógico, migración JSON, mapeo transaccional, API y clientes web/Flutter. Las pruebas unitarias del flujo de segundo intento pasan; la validación real confirmó el primer turno completo y dejó como pendiente exponer/verificar públicamente los intentos recuperados en la respuesta de sesión.
+
+### L4
+El proveedor devolvió el JSON del ejercicio dentro de un bloque Markdown `json`, aunque el prompt solicitaba JSON directo. Se agregó extracción tolerante en `backend/src/tutor/application/oral_exercise.py`, con pruebas unitarias para JSON directo, bloque cercado y texto inválido. El entorno reconstruido volvió a responder el ejercicio real correctamente; dos turnos consecutivos conservaron feedback y siguiente paso, y la persistencia SQLite registró un intento textual sin audio.
