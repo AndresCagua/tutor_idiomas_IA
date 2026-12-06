@@ -42,6 +42,8 @@ class SendMessage:
         self._gateway = gateway
 
     async def execute(self, session_id: UUID, content: str, owner_id: str) -> PracticeSession:
+        if await self._repository.get(session_id, owner_id) is None:
+            raise LookupError("La sesión no existe.")
         async with _lock_for(session_id):
             session = await self._repository.get(session_id, owner_id)
             if session is None:

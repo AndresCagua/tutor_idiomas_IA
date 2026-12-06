@@ -37,6 +37,10 @@ IFS=',' read -r -a configured_tokens <<< "$TUTOR_ACCESS_TOKENS"
 for configured_token in "${configured_tokens[@]}"; do
   token_value="${configured_token%%=*}"
   user_value="${configured_token#*=}"
+  token_value="${token_value#"${token_value%%[![:space:]]*}"}"
+  token_value="${token_value%"${token_value##*[![:space:]]}"}"
+  user_value="${user_value#"${user_value%%[![:space:]]*}"}"
+  user_value="${user_value%"${user_value##*[![:space:]]}"}"
   if [ "$configured_token" != "$token_value" ] && [ -n "$token_value" ] && [ -n "$user_value" ]; then
     has_valid_access_token=true
     break
