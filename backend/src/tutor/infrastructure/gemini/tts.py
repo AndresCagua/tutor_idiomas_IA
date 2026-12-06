@@ -43,7 +43,9 @@ class GeminiSpeechSynthesisGateway(SpeechSynthesisGateway):
             response.raise_for_status()
             data: Any = response.json()
         except httpx.HTTPStatusError as exc:
-            raise RuntimeError("Gemini TTS rechazó la solicitud.") from exc
+            raise RuntimeError(
+                f"Gemini TTS rechazó la solicitud (HTTP {exc.response.status_code})."
+            ) from exc
         except httpx.RequestError as exc:
             raise RuntimeError("Gemini TTS no está disponible.") from exc
         except ValueError as exc:
@@ -66,7 +68,12 @@ def _extract_audio(value: Any, audio_context: bool = False) -> SynthesizedSpeech
         mime = value.get("mime_type") or value.get("content_type") or value.get("media_type")
         for key in ("data", "audio_data", "bytes", "base64"):
             encoded = value.get(key)
-            if isinstance(encoded, str) and (kind == "audio" or audio_context or "audio" in key):
+            if isinstance(encoded, str) and (
+                kind == "audio"
+                or audio_context
+                or "audio" in key
+                or (isinstance(mime, str) and mime.startswith("audio/"))
+            ):
                 try:
                     content = base64.b64decode(encoded, validate=True)
                 except (ValueError, TypeError):
@@ -74,12 +81,15 @@ def _extract_audio(value: Any, audio_context: bool = False) -> SynthesizedSpeech
                 if content:
                     return SynthesizedSpeech(content=content, content_type=mime or "audio/wav")
         for key, child in value.items():
-            found = _extract_audio(child, audio_context or key in {"audio", "model_output"})
+            found = _extract_audio(
+                child,
+                audio_context or key in {"audio", "model_output", "steps", "content"},
+            )
             if found is not None:
                 return found
     elif isinstance(value, list):
         for child in value:
-            found = _extract_audio(child)
+            found = _extract_audio(child, audio_context)
             if found is not None:
                 return found
     return None

@@ -61,6 +61,43 @@ async def test_gemini_tts_posts_interactions_request_and_parses_audio() -> None:
 
 
 @pytest.mark.asyncio
+async def test_gemini_tts_parses_interactions_steps_audio() -> None:
+    raw = b"RIFF-steps"
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json={
+                    "status": "completed",
+                    "steps": [
+                        {
+                            "type": "model_output",
+                            "content": [
+                                {
+                                    "type": "audio_output",
+                                    "mime_type": "audio/wav",
+                                    "data": base64.b64encode(raw).decode("ascii"),
+                                }
+                            ],
+                        }
+                    ],
+                },
+            )
+        )
+    )
+    gateway = GeminiSpeechSynthesisGateway(
+        Settings(gemini_api_key="secret", gemini_tts_model="gemini-3.8-flash-tts"), client
+    )
+
+    result = await gateway.synthesize("Hello")
+
+    assert result is not None
+    assert result.content == raw
+    assert result.content_type == "audio/wav"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_gemini_tts_rejects_invalid_audio_payload() -> None:
     client = httpx.AsyncClient(
         transport=httpx.MockTransport(

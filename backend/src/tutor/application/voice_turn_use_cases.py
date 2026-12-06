@@ -1,5 +1,6 @@
 """Caso de uso para un turno de voz push-to-talk."""
 
+import logging
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -17,6 +18,8 @@ from tutor.domain.entities import (
     OralExercise,
     PracticeMessage,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,8 +110,9 @@ class ProcessVoiceTurn:
         await self._repository.save(session, owner_id)
         try:
             synthesized = await self._synthesis.synthesize(tutor_text)
-        except RuntimeError:
+        except RuntimeError as exc:
             # Voice synthesis is an enhancement; textual tutor output remains valid.
+            logger.warning("No se pudo sintetizar el feedback hablado: %s", exc)
             synthesized = None
         return VoiceTurnResult(
             transcript=analysis.transcript.strip(),

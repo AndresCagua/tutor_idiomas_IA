@@ -50,3 +50,6 @@ El proveedor devolvió el JSON del ejercicio dentro de un bloque Markdown `json`
 
 ### L5
 El usuario indicó: "pero no me habla como antes, si que me de el feedback hablado es sumamente imporrtante para poder oir donde me equivoque en las pronunciaciones". Se conservó el contrato opcional de audio del backend y se agregó en `frontend-web/src/pages/index.astro` un control explícito para reproducir nuevamente el feedback cuando el navegador bloquee la reproducción automática. El audio se conserva solo en memoria del navegador; no se persiste.
+
+### L6
+El diagnóstico real confirmó que Gemini TTS sí responde con audio WAV dentro de `steps[].content[]`; el gateway fue adaptado para extraer esa variante y las pruebas unitarias pasan. La prueba directa del gateway produjo audio (`audio/wav`), pero el endpoint de voz devolvió temporalmente `audio_present=false` porque Gemini respondió HTTP 429 (límite de solicitudes). El fallback textual se conserva correctamente y el motivo queda registrado sin exponer secretos.
