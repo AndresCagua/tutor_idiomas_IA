@@ -62,6 +62,16 @@ class ProcessVoiceTurn:
             )
         else:
             analysis = await self._analysis.analyze(audio, content_type, language)
+        logger.info(
+            "voice_turn.analysis_completed",
+            extra={
+                "content_type": content_type,
+                "audio_bytes": len(audio),
+                "transcript_chars": len(analysis.transcript),
+                "feedback_chars": len(analysis.fluency_feedback),
+                "guided": exercise is not None,
+            },
+        )
         if not analysis.transcript.strip() or not analysis.fluency_feedback.strip():
             raise RuntimeError("El proveedor no devolvió un análisis completo.")
 
@@ -95,25 +105,36 @@ class ProcessVoiceTurn:
             )
         else:
             tutor_text = (
-                "I heard: " + analysis.transcript.strip() + "\n\n"
-                + "Fluency feedback: " + analysis.fluency_feedback.strip()
+                "I heard: "
+                + analysis.transcript.strip()
+                + "\n\n"
+                + "Fluency feedback: "
+                + analysis.fluency_feedback.strip()
             )
         session.add_message(
-            PracticeMessage(
-                content=analysis.transcript.strip(), role=MessageRole.STUDENT
-            )
+            PracticeMessage(content=analysis.transcript.strip(), role=MessageRole.STUDENT)
         )
-        session.add_message(
-            PracticeMessage(content=tutor_text, role=MessageRole.TUTOR)
-        )
+        session.add_message(PracticeMessage(content=tutor_text, role=MessageRole.TUTOR))
         session.oral_exercise = exercise
         await self._repository.save(session, owner_id)
+        logger.info(
+            "voice_turn.synthesis_started",
+            extra={"provider": type(self._synthesis).__name__, "text_chars": len(tutor_text)},
+        )
         try:
             synthesized = await self._synthesis.synthesize(tutor_text)
         except RuntimeError as exc:
             # Voice synthesis is an enhancement; textual tutor output remains valid.
             logger.warning("No se pudo sintetizar el feedback hablado: %s", exc)
             synthesized = None
+        logger.info(
+            "voice_turn.synthesis_completed",
+            extra={
+                "audio_present": synthesized is not None,
+                "audio_bytes": len(synthesized.content) if synthesized else 0,
+                "audio_content_type": synthesized.content_type if synthesized else "none",
+            },
+        )
         return VoiceTurnResult(
             transcript=analysis.transcript.strip(),
             fluency_feedback=analysis.fluency_feedback.strip(),
