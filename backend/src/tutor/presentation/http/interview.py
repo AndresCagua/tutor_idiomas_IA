@@ -67,6 +67,29 @@ async def gateway() -> AsyncGenerator[LanguageModelGateway, None]:
 router = APIRouter(prefix="/api/v1/interviews", tags=["entrevistas técnicas"])
 
 
+@router.get("/scenarios", response_model=list[InterviewScenarioResponse])
+async def list_scenarios(
+    user: AuthenticatedUser = Depends(current_user),
+) -> list[InterviewScenarioResponse]:
+    scenarios = await exercise_repository.list_interviews(user.user_id)
+    return [
+        InterviewScenarioResponse.model_validate(item, from_attributes=True)
+        for item in scenarios
+    ]
+
+
+@router.delete("/scenarios/{scenario_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def abandon_scenario(
+    scenario_id: UUID,
+    user: AuthenticatedUser = Depends(current_user),
+) -> None:
+    async with exercise_repository.lock_for(scenario_id):
+        scenario = await exercise_repository.get_interview(scenario_id, user.user_id)
+        if scenario is None:
+            raise HTTPException(status_code=404, detail="El escenario no existe.")
+        await exercise_repository.delete_interview(scenario_id, user.user_id)
+
+
 @router.post(
     "/scenarios",
     response_model=InterviewScenarioResponse,

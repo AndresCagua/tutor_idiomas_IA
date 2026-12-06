@@ -76,6 +76,10 @@ class InMemoryExerciseRepository:
             items.popitem(last=False)
         return scenario
 
+    async def list_interviews(self, owner_id: str) -> list[InterviewScenario]:
+        items = self._interviews.get(owner_id)
+        return list(items.values()) if items is not None else []
+
     async def get_interview(self, scenario_id: UUID, owner_id: str) -> InterviewScenario | None:
         items = self._interviews.get(owner_id)
         if items is None:

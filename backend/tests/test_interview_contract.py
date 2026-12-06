@@ -115,6 +115,38 @@ def test_interview_limit_is_checked_before_generation() -> None:
         get_settings.cache_clear()
 
 
+def test_interview_scenarios_can_be_listed_and_abandoned_by_owner() -> None:
+    os.environ["TUTOR_ACCESS_TOKENS"] = "token-list=user-list,token-other=user-other"
+    get_settings.cache_clear()
+    app.dependency_overrides[interview.gateway] = lambda: Gateway()
+    try:
+        client = TestClient(app)
+        headers = {"Authorization": "Bearer token-list"}
+        created = client.post(
+            "/api/v1/interviews/scenarios", headers=headers,
+            json={"role": "backend", "level": "B2"},
+        )
+        scenario_id = created.json()["id"]
+        listed = client.get("/api/v1/interviews/scenarios", headers=headers)
+        assert listed.status_code == 200
+        assert [item["id"] for item in listed.json()] == [scenario_id]
+
+        foreign = client.delete(
+            f"/api/v1/interviews/scenarios/{scenario_id}",
+            headers={"Authorization": "Bearer token-other"},
+        )
+        assert foreign.status_code == 404
+        abandoned = client.delete(
+            f"/api/v1/interviews/scenarios/{scenario_id}", headers=headers
+        )
+        assert abandoned.status_code == 204
+        assert client.get("/api/v1/interviews/scenarios", headers=headers).json() == []
+    finally:
+        app.dependency_overrides.pop(interview.gateway, None)
+        os.environ.pop("TUTOR_ACCESS_TOKENS", None)
+        get_settings.cache_clear()
+
+
 def test_interview_evaluation_is_scoped_to_owner() -> None:
     os.environ["TUTOR_ACCESS_TOKENS"] = "token-a=user-a,token-b=user-b"
     get_settings.cache_clear()

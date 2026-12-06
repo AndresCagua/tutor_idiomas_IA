@@ -9,22 +9,38 @@ void main() {
   runApp(AppBootstrap(config: config));
 }
 
-class AppBootstrap extends StatelessWidget {
+class AppBootstrap extends StatefulWidget {
   const AppBootstrap({super.key, required this.config});
   final AppConfig config;
   @override
-  Widget build(BuildContext context) => config.token.isEmpty
-      ? TokenPage(config: config)
-      : TutorApp(
-          api: ApiClient(
-              baseUrl: config.baseUrl,
-              token: config.token,
-              allowInsecureLanHttp: config.allowInsecureLanHttp));
+  State<AppBootstrap> createState() => _AppBootstrapState();
+}
+
+class _AppBootstrapState extends State<AppBootstrap> {
+  late String token = widget.config.token;
+
+  ApiClient get _api => ApiClient(
+      baseUrl: widget.config.baseUrl,
+      token: token,
+      allowInsecureLanHttp: widget.config.allowInsecureLanHttp);
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Tutor de inglés',
+        theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+        home: token.isEmpty
+            ? TokenPage(
+                config: widget.config,
+                onAuthenticated: (value) => setState(() => token = value))
+            : HomePage(api: _api),
+      );
 }
 
 class TokenPage extends StatefulWidget {
-  const TokenPage({super.key, required this.config});
+  const TokenPage(
+      {super.key, required this.config, required this.onAuthenticated});
   final AppConfig config;
+  final ValueChanged<String> onAuthenticated;
   @override
   State<TokenPage> createState() => _TokenPageState();
 }
@@ -53,15 +69,12 @@ class _TokenPageState extends State<TokenPage> {
                     return;
                   }
                   try {
-                    Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute<void>(
-                            builder: (_) => TutorApp(
-                                api: ApiClient(
-                                    baseUrl: widget.config.baseUrl,
-                                    token: token.text.trim(),
-                                    allowInsecureLanHttp:
-                                        widget.config.allowInsecureLanHttp))));
+                    ApiClient(
+                        baseUrl: widget.config.baseUrl,
+                        token: token.text.trim(),
+                        allowInsecureLanHttp:
+                            widget.config.allowInsecureLanHttp);
+                    widget.onAuthenticated(token.text.trim());
                   } catch (e) {
                     setState(() => error = e.toString());
                   }
@@ -261,6 +274,21 @@ class _ConversationPageState extends State<ConversationPage> {
       }
     } catch (error) {
       if (mounted) {
+        // El backend puede haber persistido el mensaje antes de perder la respuesta.
+        // Reconciliar evita que Retry envíe el mismo borrador dos veces.
+        try {
+          final reconciled = await widget.api.getSession(session.id);
+          final persisted = reconciled.messages.any((message) =>
+              message.role == 'student' && message.content == draft);
+          if (persisted) {
+            if (input.text.trim() == draft) input.clear();
+            setState(() => session = reconciled);
+            return;
+          }
+        } catch (_) {
+          // Conservamos el error original y dejamos disponible el reintento.
+        }
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(error.toString()),
             action: SnackBarAction(label: 'Retry', onPressed: _send)));
@@ -443,6 +471,10 @@ class _ExercisePageState extends State<ExercisePage> {
                   style: Theme.of(context).textTheme.titleLarge),
               TextField(
                   controller: answer,
+                  enabled: !evaluating,
+                  onChanged: (_) {
+                    if (result != null) setState(() => result = null);
+                  },
                   decoration: const InputDecoration(labelText: 'Your answer')),
               const SizedBox(height: 12),
               FilledButton(
