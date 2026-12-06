@@ -17,7 +17,7 @@ El Slice 1 implementa el bootstrap del backend y su ejecución local conteneriza
 
 ## Ejecutar el backend
 
-Antes del primer arranque, configurá las variables sin subirlas al repositorio:
+Antes del primer arranque, configure las variables sin subirlas al repositorio:
 
 ```bash
 export TUTOR_ACCESS_TOKENS='cambia-este-token=usuario-local'
