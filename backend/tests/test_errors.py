@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
@@ -38,6 +40,38 @@ def test_validation_error_converts_nan_to_json_null() -> None:
 
     assert response.status_code == 422
     assert response.json()["error"]["details"][0]["input"] is None
+
+
+def test_unexpected_error_has_request_id_and_logs_operational_fields_without_token() -> None:
+    records: list[logging.LogRecord] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            records.append(record)
+
+    logger = logging.getLogger("tutor.http")
+    capture = Capture()
+    logger.addHandler(capture)
+    app.router.add_api_route(
+        "/test-unexpected-error",
+        lambda: (_ for _ in ()).throw(RuntimeError("secret-token-value")),
+        methods=["GET"],
+    )
+    try:
+        response = TestClient(app, raise_server_exceptions=False).get(
+            "/test-unexpected-error", headers={"X-Request-ID": "not-a-uuid"}
+        )
+    finally:
+        logger.removeHandler(capture)
+    assert response.status_code == 500
+    assert response.headers["X-Request-ID"]
+    assert records
+    record = records[-1]
+    assert record.status_code == 500
+    assert record.method == "GET"
+    assert record.path == "/test-unexpected-error"
+    assert record.request_id == response.headers["X-Request-ID"]
+    assert "secret-token-value" not in record.getMessage()
 
 
 def test_unexpected_http_exception_handler_remains_available() -> None:

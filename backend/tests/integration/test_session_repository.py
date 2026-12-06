@@ -22,12 +22,17 @@ async def test_repository_creates_lists_and_gets_session() -> None:
         )
         listed = await repository.list_recent("user-a")
         progress_sessions = await repository.list_for_progress("user-a")
+        counts = await repository.get_progress_counts("user-a")
+        foreign_counts = await repository.get_progress_counts("user-b")
         found = await repository.get(created.id, "user-a")
         missing = await repository.get(uuid4(), "user-a")
 
     await engine.dispose()
     assert len(listed) == 1
     assert len(progress_sessions) == 1
+    assert counts.messages == 0
+    assert counts.sessions_completed == 0
+    assert foreign_counts.messages == 0
     assert found is not None
     assert found.id == created.id
     assert missing is None

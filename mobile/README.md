@@ -6,10 +6,16 @@ Cliente Flutter container-ready para el contrato HTTP de `backend/`. El token se
 
 ```bash
 flutter pub get
-flutter run --dart-define=BACKEND_URL=http://10.0.2.2:8000 --dart-define=ACCESS_TOKEN=local-token
+flutter run --dart-define=BACKEND_URL=http://10.0.2.2:<PUERTO_BACKEND>
 ```
 
-En un dispositivo físico, reemplaza `BACKEND_URL` por la URL publicada por el arranque del entorno. El backend espera `Authorization: Bearer <token>` y expone la instancia mediante `X-Backend-Instance` en `/health`.
+El puerto publicado se asigna dinámicamente al arrancar el entorno; sustituye `<PUERTO_BACKEND>` por el puerto que muestre ese arranque. La aplicación solicita el token al ejecutarse y lo conserva únicamente en memoria (no uses `--dart-define` para secretos). En un dispositivo físico, usa una URL HTTPS. HTTP para una IP LAN solo se permite explícitamente con `--dart-define=ALLOW_INSECURE_LAN_HTTP=true` durante desarrollo local. El backend espera `Authorization: Bearer <token>` y expone la instancia mediante `X-Backend-Instance` en `/health`.
+
+Si faltan las plataformas nativas en un checkout limpio, genéralas antes de ejecutar:
+
+```bash
+flutter create --platforms=android,ios .
+```
 
 ## Contenedor
 

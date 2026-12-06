@@ -13,6 +13,12 @@ class ExerciseEvaluationReader(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class ProgressSessionCounts:
+    sessions_completed: int
+    messages: int
+
+
+@dataclass(frozen=True, slots=True)
 class ProgressMetrics:
     sessions_completed: int
     messages: int
@@ -34,16 +40,24 @@ class GetProgress:
         self._evaluations = evaluations
 
     async def execute(self, owner_id: str) -> ProgressMetrics:
-        sessions = await self._sessions.list_for_progress(owner_id)
-        exercise_evaluations = await self._evaluations.list_evaluations(owner_id)
-        return ProgressMetrics(
+        get_counts = getattr(self._sessions, "get_progress_counts", None)
+        if get_counts is not None:
+            session_counts = await get_counts(owner_id)
+            sessions_completed = session_counts.sessions_completed
+            messages = session_counts.messages
+        else:
+            sessions = await self._sessions.list_for_progress(owner_id)
             # No existe un estado de cierre en el MVP: una sesión con interacción
             # del estudiante se considera completada.
-            sessions_completed=sum(
+            sessions_completed = sum(
                 any(message.role == MessageRole.STUDENT for message in session.messages)
                 for session in sessions
-            ),
-            messages=sum(len(session.messages) for session in sessions),
+            )
+            messages = sum(len(session.messages) for session in sessions)
+        exercise_evaluations = await self._evaluations.list_evaluations(owner_id)
+        return ProgressMetrics(
+            sessions_completed=sessions_completed,
+            messages=messages,
             # Las correcciones de mensajes no se persisten todavía; no inventamos
             # una métrica a partir del texto ni exponemos prompts.
             corrected_errors=0,

@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from tutor.config.settings import get_settings
 from tutor.infrastructure.observability import StructuredFormatter
@@ -40,7 +40,12 @@ def create_app() -> FastAPI:
             allow_origins=origins,
             allow_credentials=False,
             allow_methods=["GET", "POST", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "Accept"],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Accept",
+                "X-Backend-Instance",
+            ],
         )
     application.add_exception_handler(RequestValidationError, validation_error_handler)
     application.add_exception_handler(HTTPException, http_exception_handler)
@@ -69,8 +74,46 @@ def create_app() -> FastAPI:
             request_id = str(UUID(raw_request_id))
         except (ValueError, AttributeError):
             request_id = str(uuid4())
+        request.state.request_id = request_id
         started = time.perf_counter()
-        response = await call_next(request)
+        expected_instance = get_settings().instance_id
+        requested_instance = request.headers.get("X-Backend-Instance")
+        if requested_instance is not None and requested_instance != expected_instance:
+            response: Response = JSONResponse(
+                status_code=503,
+                content={
+                    "detail": (
+                        "La instancia del backend cambió; se rechazó la solicitud por seguridad."
+                    )
+                },
+            )
+            response.headers["X-Request-ID"] = request_id
+            access_logger.warning(
+                "http.request.rejected_backend_instance",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": response.status_code,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
+            )
+            return response
+        try:
+            response = await call_next(request)
+        except Exception:
+            duration_ms = round((time.perf_counter() - started) * 1000, 2)
+            access_logger.exception(
+                "http.request.failed",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": 500,
+                    "duration_ms": duration_ms,
+                },
+            )
+            raise
         duration_ms = round((time.perf_counter() - started) * 1000, 2)
         response.headers["X-Request-ID"] = request_id
         access_logger.info(

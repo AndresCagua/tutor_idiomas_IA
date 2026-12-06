@@ -11,7 +11,7 @@ from tutor.application.interview_use_cases import EvaluateInterviewAnswer, Gener
 from tutor.application.practice_use_cases import InvalidModelOutput
 from tutor.config.settings import get_settings
 from tutor.domain.interview import MAX_INTERVIEW_TEXT
-from tutor.infrastructure.exercises import exercise_repository
+from tutor.infrastructure.exercises import MAX_PENDING_INTERVIEWS_PER_OWNER, exercise_repository
 from tutor.infrastructure.gemini.gateway import GeminiGateway
 from tutor.presentation.http.auth import AuthenticatedUser, current_user
 
@@ -77,18 +77,27 @@ async def generate_scenario(
     user: AuthenticatedUser = Depends(current_user),
     language_model: LanguageModelGateway = Depends(gateway),
 ) -> InterviewScenarioResponse:
-    try:
-        scenario = await GenerateInterviewScenario(language_model).execute(
-            request.role, request.level
-        )
-    except InvalidModelOutput as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    await exercise_repository.add_interview(scenario, user.user_id)
-    return InterviewScenarioResponse.model_validate(scenario, from_attributes=True)
+    async with exercise_repository.lock_for_owner(user.user_id):
+        if (
+            await exercise_repository.pending_interviews(user.user_id)
+            >= MAX_PENDING_INTERVIEWS_PER_OWNER
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Ya tienes el límite de escenarios pendientes.",
+            )
+        try:
+            scenario = await GenerateInterviewScenario(language_model).execute(
+                request.role, request.level
+            )
+        except InvalidModelOutput as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        await exercise_repository.add_interview(scenario, user.user_id)
+        return InterviewScenarioResponse.model_validate(scenario, from_attributes=True)
 
 
 @router.post("/scenarios/{scenario_id}/answers", response_model=InterviewEvaluationResponse)
@@ -98,8 +107,6 @@ async def evaluate_scenario(
     user: AuthenticatedUser = Depends(current_user),
     language_model: LanguageModelGateway = Depends(gateway),
 ) -> InterviewEvaluationResponse:
-    if await exercise_repository.get_interview(scenario_id, user.user_id) is None:
-        raise HTTPException(status_code=404, detail="El escenario no existe.")
     async with exercise_repository.lock_for(scenario_id):
         previous = await exercise_repository.get_interview_evaluation(scenario_id, user.user_id)
         if previous is not None:

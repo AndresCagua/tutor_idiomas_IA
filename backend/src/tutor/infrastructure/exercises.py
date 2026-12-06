@@ -20,6 +20,7 @@ class InMemoryExerciseRepository:
         self._interview_evaluations: dict[str, OrderedDict[UUID, InterviewEvaluation]] = {}
         self._locks: dict[UUID, asyncio.Lock] = {}
         self._lock_users: dict[UUID, int] = {}
+        self._owner_locks: dict[str, asyncio.Lock] = {}
         self._max_items_per_owner = max_items_per_owner
 
     async def add(self, exercise: Exercise, owner_id: str) -> Exercise:
@@ -63,6 +64,10 @@ class InMemoryExerciseRepository:
         while len(evaluations) > self._max_items_per_owner:
             evaluations.popitem(last=False)
 
+    async def pending_interviews(self, owner_id: str) -> int:
+        items = self._interviews.get(owner_id)
+        return len(items) if items is not None else 0
+
     async def add_interview(self, scenario: InterviewScenario, owner_id: str) -> InterviewScenario:
         items = self._interviews.setdefault(owner_id, OrderedDict())
         items[scenario.id] = scenario
@@ -104,6 +109,12 @@ class InMemoryExerciseRepository:
         owner_items = self._items.get(owner_id)
         if owner_items is not None:
             owner_items.pop(exercise_id, None)
+
+    @asynccontextmanager
+    async def lock_for_owner(self, owner_id: str) -> AsyncIterator[None]:
+        lock = self._owner_locks.setdefault(owner_id, asyncio.Lock())
+        async with lock:
+            yield
 
     @asynccontextmanager
     async def lock_for(self, exercise_id: UUID) -> AsyncIterator[None]:

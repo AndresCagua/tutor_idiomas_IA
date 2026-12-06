@@ -17,10 +17,102 @@ class Gateway:
         )
 
 
+class CountingGateway(Gateway):
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def generate_reply(self, prompt: str) -> str:
+        self.calls += 1
+        return await super().generate_reply(prompt)
+
+
 def test_interview_requires_authentication_and_bounds_input() -> None:
     client = TestClient(app)
     response = client.post("/api/v1/interviews/scenarios", json={"role": "", "level": "B2"})
     assert response.status_code == 401
+
+
+def test_interview_evaluation_replays_consecutively_after_scenario_deletion() -> None:
+    os.environ["TUTOR_ACCESS_TOKENS"] = "token-a=user-a"
+    get_settings.cache_clear()
+    app.dependency_overrides[interview.gateway] = lambda: Gateway()
+    try:
+        client = TestClient(app)
+        created = client.post(
+            "/api/v1/interviews/scenarios",
+            headers={"Authorization": "Bearer token-a"},
+            json={"role": "backend", "level": "B2"},
+        )
+        scenario_id = created.json()["id"]
+        headers = {"Authorization": "Bearer token-a"}
+        first = client.post(
+            f"/api/v1/interviews/scenarios/{scenario_id}/answers",
+            headers=headers,
+            json={"answer": "My answer"},
+        )
+        second = client.post(
+            f"/api/v1/interviews/scenarios/{scenario_id}/answers",
+            headers=headers,
+            json={"answer": "A different answer"},
+        )
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert second.json() == first.json()
+    finally:
+        app.dependency_overrides.pop(interview.gateway, None)
+        os.environ.pop("TUTOR_ACCESS_TOKENS", None)
+        get_settings.cache_clear()
+
+
+def test_interview_rejects_backend_instance_before_generation() -> None:
+    os.environ["TUTOR_ACCESS_TOKENS"] = "token-instance=user-instance"
+    get_settings.cache_clear()
+    gateway = CountingGateway()
+    app.dependency_overrides[interview.gateway] = lambda: gateway
+    try:
+        client = TestClient(app)
+        response = client.post(
+            "/api/v1/interviews/scenarios",
+            headers={
+                "Authorization": "Bearer token-instance",
+                "X-Backend-Instance": "stale-instance",
+            },
+            json={"role": "backend", "level": "B2"},
+        )
+        assert response.status_code == 503
+        assert gateway.calls == 0
+    finally:
+        app.dependency_overrides.pop(interview.gateway, None)
+        os.environ.pop("TUTOR_ACCESS_TOKENS", None)
+        get_settings.cache_clear()
+
+
+def test_interview_limit_is_checked_before_generation() -> None:
+    os.environ["TUTOR_ACCESS_TOKENS"] = "token-limit=user-limit"
+    get_settings.cache_clear()
+    gateway = CountingGateway()
+    app.dependency_overrides[interview.gateway] = lambda: gateway
+    try:
+        client = TestClient(app)
+        headers = {"Authorization": "Bearer token-limit"}
+        for _ in range(20):
+            response = client.post(
+                "/api/v1/interviews/scenarios",
+                headers=headers,
+                json={"role": "backend", "level": "B2"},
+            )
+            assert response.status_code == 201
+        response = client.post(
+            "/api/v1/interviews/scenarios",
+            headers=headers,
+            json={"role": "backend", "level": "B2"},
+        )
+        assert response.status_code == 429
+        assert gateway.calls == 20
+    finally:
+        app.dependency_overrides.pop(interview.gateway, None)
+        os.environ.pop("TUTOR_ACCESS_TOKENS", None)
+        get_settings.cache_clear()
 
 
 def test_interview_evaluation_is_scoped_to_owner() -> None:
