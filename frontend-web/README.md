@@ -1,0 +1,25 @@
+# Cliente web
+
+Cliente mínimo de Astro + TypeScript para practicar inglés desde el navegador. Consume el contrato HTTP existente del backend: sesiones y conversación. Las vistas de corrección y ejercicios quedan preparadas como estados de navegación hasta que esos endpoints formen parte del contrato disponible.
+
+## Desarrollo
+
+Requisitos: Node.js 20 o superior y el backend levantado. Desde esta carpeta:
+
+```bash
+npm install
+export PUBLIC_API_BASE_URL="http://localhost:8000"
+export PUBLIC_API_TOKEN="cambia-este-token"
+npm run dev
+```
+
+`PUBLIC_API_BASE_URL` debe ser la URL que imprima `scripts/start-local.sh` en cada arranque; no se fija ningún puerto en el código. `PUBLIC_API_TOKEN` se inyecta solo mediante el entorno local. No guardes tokens en archivos versionados ni agregues `.env` al repositorio.
+
+## Checks
+
+```bash
+npm test
+npm run build
+```
+
+El cliente muestra estados de carga, error y vacío, y mantiene el acceso HTTP en `src/lib/api.ts` para poder probarlo sin red. El backend requiere `Authorization: Bearer <token>` y el token debe corresponder a una entrada de `TUTOR_ACCESS_TOKENS`.

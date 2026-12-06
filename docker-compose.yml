@@ -20,5 +20,18 @@ services:
       retries: 10
       start_period: 10s
 
+  frontend:
+    build:
+      context: ./frontend-web
+      dockerfile: Dockerfile
+      args:
+        PUBLIC_API_BASE_URL: http://127.0.0.1:${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}
+        PUBLIC_API_TOKEN: ${TUTOR_ACCESS_TOKENS:?TUTOR_ACCESS_TOKENS debe definir token=usuario}
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:?FRONTEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
 volumes:
   tutor_database:

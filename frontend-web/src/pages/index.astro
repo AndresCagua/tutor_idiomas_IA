@@ -1,0 +1,75 @@
+---
+import '../styles/global.css';
+---
+
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Tutor de inglés</title>
+  </head>
+  <body>
+    <main class="layout">
+      <header class="hero">
+        <p class="eyebrow">English practice</p>
+        <h1>Tutor de inglés</h1>
+        <p>Practica conversación, recibe respuestas y prepara tu próxima entrevista.</p>
+      </header>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <section class="workspace" aria-label="Espacio de práctica">
+        <aside class="sidebar">
+          <div class="sidebar-heading">
+            <h2>Mis sesiones</h2>
+            <button id="refresh" class="icon-button" type="button" aria-label="Actualizar sesiones">↻</button>
+          </div>
+          <div id="sessions" class="session-list" aria-live="polite">
+            <p class="muted">Cargando sesiones…</p>
+          </div>
+          <form id="new-session" class="new-session">
+            <h3>Nueva sesión</h3>
+            <label>Objetivo<select name="goal"><option value="conversation">Conversation</option><option value="technical_interview">Technical interview</option><option value="grammar">Grammar</option><option value="vocabulary">Vocabulary</option></select></label>
+            <label>Nivel<input name="level" value="B1" maxlength="50" required /></label>
+            <button class="primary" type="submit">Crear sesión</button>
+          </form>
+        </aside>
+        <section class="conversation" aria-live="polite">
+          <nav class="tabs" aria-label="Secciones"><button class="tab active" data-view="conversation">Conversación</button><button class="tab" data-view="correction">Corrección</button><button class="tab" data-view="exercise">Ejercicios</button></nav>
+          <div id="panel" class="panel"><div class="empty"><span class="empty-icon">✦</span><h2>Elige o crea una sesión</h2><p>Tu práctica aparecerá aquí.</p></div></div>
+        </section>
+      </section>
+    </main>
+    <script>
+      import { createApi, type PracticeGoal, type Session } from '../lib/api';
+
+      const api = createApi({
+        baseUrl: import.meta.env.PUBLIC_API_BASE_URL || 'http://localhost:8000',
+        token: import.meta.env.PUBLIC_API_TOKEN || '',
+      });
+      const sessions = document.querySelector('#sessions') as HTMLElement;
+      const panel = document.querySelector('#panel') as HTMLElement;
+      const notice = document.querySelector('#notice') as HTMLElement;
+      let current: Session | null = null;
+
+      const labels: Record<string, string> = { conversation: 'Conversation', technical_interview: 'Technical interview', grammar: 'Grammar', vocabulary: 'Vocabulary' };
+      const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[char] || char);
+      const showNotice = (message = '') => { notice.textContent = message; notice.hidden = !message; };
+      const formatDate = (value: string) => new Intl.DateTimeFormat('es', { dateStyle: 'medium' }).format(new Date(value));
+
+      function renderSession(session: Session) {
+        current = session;
+        panel.innerHTML = `<div class="conversation-heading"><div><p class="eyebrow">${labels[session.goal]}</p><h2>${escapeHtml(session.level)} practice</h2></div><span class="status">Active</span></div><div id="messages" class="messages">${session.messages.length ? session.messages.map((message) => `<article class="message ${message.role}"><small>${message.role === 'student' ? 'You' : 'Tutor'}</small><p>${escapeHtml(message.content)}</p></article>`).join('') : '<div class="empty compact"><h2>Start the conversation</h2><p>Write in English. Your tutor will answer here.</p></div>'}</div><form id="message-form" class="composer"><input name="content" placeholder="Write a message in English…" autocomplete="off" required /><button class="primary" type="submit">Send</button></form>`;
+        const form = document.querySelector('#message-form') as HTMLFormElement;
+        form.addEventListener('submit', async (event) => { event.preventDefault(); const input = form.elements.namedItem('content') as HTMLInputElement; const content = input.value.trim(); if (!content || !current) return; input.disabled = true; showNotice('Enviando mensaje…'); try { renderSession(await api.sendMessage(current.id, content)); showNotice(); } catch (error) { showNotice(error instanceof Error ? error.message : 'No se pudo enviar el mensaje.'); input.disabled = false; } });
+        document.querySelector('#messages')?.scrollTo({ top: 99999 });
+      }
+
+      async function loadSessions() { sessions.innerHTML = '<p class="muted">Cargando sesiones…</p>'; try { const items = await api.listSessions(); sessions.innerHTML = items.length ? items.map((item) => `<button class="session-item" data-id="${item.id}"><strong>${labels[item.goal]}</strong><span>${escapeHtml(item.level)} · ${formatDate(item.created_at)}</span></button>`).join('') : '<p class="muted">Aún no tienes sesiones. Crea la primera.</p>'; sessions.querySelectorAll<HTMLButtonElement>('[data-id]').forEach((button) => button.addEventListener('click', () => openSession(button.dataset.id!))); } catch (error) { sessions.innerHTML = '<p class="error">No se pudieron cargar las sesiones.</p>'; showNotice(error instanceof Error ? error.message : 'Revisa la conexión con el backend.'); } }
+      async function openSession(id: string) { panel.innerHTML = '<div class="empty"><p class="muted">Cargando conversación…</p></div>'; try { renderSession(await api.getSession(id)); } catch (error) { showNotice(error instanceof Error ? error.message : 'No se pudo abrir la sesión.'); } }
+
+      document.querySelector('#new-session')?.addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget as HTMLFormElement; const data = new FormData(form); const level = String(data.get('level') || '').trim(); if (!level) return; const button = form.querySelector('button') as HTMLButtonElement; button.disabled = true; showNotice('Creando sesión…'); try { const session = await api.createSession(data.get('goal') as PracticeGoal, level); await loadSessions(); renderSession(session); showNotice(); } catch (error) { showNotice(error instanceof Error ? error.message : 'No se pudo crear la sesión.'); } finally { button.disabled = false; } });
+      document.querySelector('#refresh')?.addEventListener('click', () => loadSessions());
+      document.querySelectorAll<HTMLButtonElement>('.tab').forEach((tab) => tab.addEventListener('click', () => { document.querySelectorAll('.tab').forEach((item) => item.classList.remove('active')); tab.classList.add('active'); if (tab.dataset.view !== 'conversation') panel.innerHTML = `<div class="empty"><span class="empty-icon">◌</span><h2>${tab.dataset.view === 'correction' ? 'Corrección' : 'Ejercicios'}</h2><p>Esta vista está lista para conectarse al contrato del backend cuando ese endpoint esté disponible.</p></div>`; else if (current) renderSession(current); }));
+      loadSessions();
+    </script>
+  </body>
+</html>

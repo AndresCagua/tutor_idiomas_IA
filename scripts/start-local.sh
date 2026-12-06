@@ -111,11 +111,12 @@ print(f"{slug}_{suffix}")
 PY
 )"
 BACKEND_HOST_PORT="$(find_free_port "${BACKEND_PORT_START:-18000}")"
+FRONTEND_HOST_PORT="$(find_free_port "$((BACKEND_HOST_PORT + 1))")"
 COMPOSE_PROJECT_NAME="$default_project_name"
 : > "$RUNTIME_ENV_FILE"
 chmod 600 "$RUNTIME_ENV_FILE"
-printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\nTUTOR_ACCESS_TOKENS=%s\n' \
-  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" >> "$RUNTIME_ENV_FILE"
+printf 'BACKEND_HOST_PORT=%s\nFRONTEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\nTUTOR_ACCESS_TOKENS=%s\n' \
+  "$BACKEND_HOST_PORT" "$FRONTEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" >> "$RUNTIME_ENV_FILE"
 
 compose() {
   docker_compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"
@@ -137,8 +138,9 @@ if ! compose up -d --build; then
 fi
 
 published_mapping="$(compose port backend 8000 2>/dev/null || true)"
-if [ "$published_mapping" != "127.0.0.1:${BACKEND_HOST_PORT}" ]; then
-  echo "La publicación real (${published_mapping:-sin publicación}) no coincide con el puerto esperado." >&2
+frontend_mapping="$(compose port frontend 80 2>/dev/null || true)"
+if [ "$published_mapping" != "127.0.0.1:${BACKEND_HOST_PORT}" ] || [ "$frontend_mapping" != "127.0.0.1:${FRONTEND_HOST_PORT}" ]; then
+  echo "Las publicaciones reales no coinciden con los puertos esperados." >&2
   cleanup_after_failure
   exit 1
 fi
@@ -146,9 +148,10 @@ fi
 health_url="http://127.0.0.1:${BACKEND_HOST_PORT}/health"
 for attempt in {1..30}; do
   if curl --connect-timeout 1 --max-time 2 --fail --silent "$health_url" >/dev/null; then
-    echo "Backend: http://127.0.0.1:${BACKEND_HOST_PORT}"
-    echo "Health:  ${health_url}"
-    echo "Docs:    http://127.0.0.1:${BACKEND_HOST_PORT}/docs"
+    echo "Backend:  http://127.0.0.1:${BACKEND_HOST_PORT}"
+    echo "Frontend: http://127.0.0.1:${FRONTEND_HOST_PORT}"
+    echo "Health:   ${health_url}"
+    echo "Docs:     http://127.0.0.1:${BACKEND_HOST_PORT}/docs"
     exit 0
   fi
   sleep 1
