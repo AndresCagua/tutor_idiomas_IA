@@ -71,12 +71,12 @@ class IoHttpTransport implements HttpTransport, MultipartHttpTransport {
     void write(String value) => body.addAll(utf8.encode(value));
     if (language != null) {
       write(
-          '--$boundary\\r\\nContent-Disposition: form-data; name="language"\\r\\n\\r\\n$language\\r\\n');
+          '--$boundary\r\nContent-Disposition: form-data; name="language"\r\n\r\n$language\r\n');
     }
     write(
-        '--$boundary\\r\\nContent-Disposition: form-data; name="audio"; filename="$filename"\\r\\nContent-Type: $contentType\\r\\n\\r\\n');
+        '--$boundary\r\nContent-Disposition: form-data; name="audio"; filename="$filename"\r\nContent-Type: $contentType\r\n\r\n');
     body.addAll(audio);
-    write('\\r\\n--$boundary--\\r\\n');
+    write('\r\n--$boundary--\r\n');
     final client = HttpClient();
     try {
       return await _sendBytes(client, uri, 'POST', requestHeaders, body)
