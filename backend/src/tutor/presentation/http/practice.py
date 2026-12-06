@@ -100,8 +100,12 @@ async def correct_last_message(
         ).execute(session_id, user.user_id)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
+    except InvalidModelOutput as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return CorrectionResponse.model_validate(result, from_attributes=True)
 
 
@@ -117,6 +121,8 @@ async def generate_exercise(
         )
     except InvalidModelOutput as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     await exercise_repository.add(exercise, user.user_id)
     return exercise_response(exercise)
 
@@ -135,4 +141,7 @@ async def evaluate_answer(
         result = await EvaluateAnswer(language_model).execute(exercise, request.answer.strip())
     except InvalidModelOutput as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    await exercise_repository.delete(exercise_id, user.user_id)
     return evaluation_response(result)

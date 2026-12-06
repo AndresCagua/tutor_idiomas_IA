@@ -9,11 +9,10 @@ Requisitos: Node.js 20 o superior y el backend levantado. Desde esta carpeta:
 ```bash
 npm install
 export PUBLIC_API_BASE_URL="http://localhost:8000"
-export PUBLIC_API_TOKEN="cambia-este-token"
 npm run dev
 ```
 
-`PUBLIC_API_BASE_URL` debe ser la URL que imprima `scripts/start-local.sh` en cada arranque; no se fija ningún puerto en el código. `PUBLIC_API_TOKEN` se inyecta solo mediante el entorno local. No guardes tokens en archivos versionados ni agregues `.env` al repositorio.
+`PUBLIC_API_BASE_URL` debe ser la URL que imprima `scripts/start-local.sh` en cada arranque; no se fija ningún puerto en el código. El token se ingresa en el formulario de la aplicación y se conserva únicamente en `localStorage` del navegador; no se incorpora a la imagen ni a los assets generados. No guardes tokens en archivos versionados ni agregues `.env` al repositorio.
 
 ## Checks
 

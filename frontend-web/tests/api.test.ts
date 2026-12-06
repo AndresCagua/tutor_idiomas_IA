@@ -15,7 +15,7 @@ describe('cliente HTTP tipado', () => {
   });
 
   it('expone el detalle seguro del backend en errores HTTP', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail: 'Token inválido.' }), { status: 401 }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Token inválido.' } }), { status: 401 }));
     const api = createApi({ baseUrl: 'http://api.test', token: 'bad' });
 
     await expect(api.listSessions()).rejects.toEqual(expect.objectContaining({ status: 401, name: 'ApiError', message: 'Token inválido.' }));

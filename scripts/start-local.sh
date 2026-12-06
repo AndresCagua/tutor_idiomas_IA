@@ -57,6 +57,7 @@ docker_compose() {
   env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
     docker --context "$current_docker_context" compose "$@"
 }
+export FRONTEND_HOST_PORT="${FRONTEND_HOST_PORT:-0}"
 
 if [ -f "$RUNTIME_ENV_FILE" ]; then
   existing_project="$(read_runtime_value COMPOSE_PROJECT_NAME)"
@@ -71,7 +72,7 @@ if [ -f "$RUNTIME_ENV_FILE" ]; then
     echo "Contexto guardado: ${existing_context}; contexto actual: ${current_docker_context}." >&2
     exit 1
   fi
-  if ! docker_compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down; then
+  if ! docker_compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down --remove-orphans; then
     echo "No se pudo detener el proyecto anterior; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2
     exit 1
   fi
@@ -123,7 +124,7 @@ compose() {
 }
 
 cleanup_after_failure() {
-  if compose down; then
+  if compose down --remove-orphans; then
     rm -f "$RUNTIME_ENV_FILE"
   else
     echo "No se pudo limpiar Compose; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2

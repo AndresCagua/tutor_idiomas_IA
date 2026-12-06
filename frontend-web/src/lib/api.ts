@@ -45,8 +45,13 @@ export function createApi(config: ApiConfig) {
     if (!response.ok) {
       let message = `No se pudo completar la solicitud (${response.status}).`;
       try {
-        const body = (await response.json()) as { detail?: string };
-        if (body.detail) message = body.detail;
+        const body = (await response.json()) as {
+          error?: { message?: string };
+          detail?: string | { message?: string };
+        };
+        if (body.error?.message) message = body.error.message;
+        else if (typeof body.detail === 'string') message = body.detail;
+        else if (body.detail?.message) message = body.detail.message;
       } catch {
         // Las respuestas no JSON conservan el mensaje seguro por defecto.
       }

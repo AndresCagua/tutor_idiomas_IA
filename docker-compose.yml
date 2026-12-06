@@ -9,6 +9,7 @@ services:
       TUTOR_GEMINI_API_KEY: ${TUTOR_GEMINI_API_KEY:-}
       TUTOR_ACCESS_TOKENS: ${TUTOR_ACCESS_TOKENS:?TUTOR_ACCESS_TOKENS debe definir token=usuario}
       TUTOR_DATABASE_URL: ${TUTOR_DATABASE_URL:-sqlite+aiosqlite:///./data/tutor.db}
+      TUTOR_FRONTEND_ORIGIN: http://127.0.0.1:${FRONTEND_HOST_PORT:?FRONTEND_HOST_PORT debe ser asignado por scripts/start-local.sh}
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:8000"
     volumes:
@@ -26,7 +27,6 @@ services:
       dockerfile: Dockerfile
       args:
         PUBLIC_API_BASE_URL: http://127.0.0.1:${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}
-        PUBLIC_API_TOKEN: ${TUTOR_ACCESS_TOKENS:?TUTOR_ACCESS_TOKENS debe definir token=usuario}
     ports:
       - "127.0.0.1:${FRONTEND_HOST_PORT:?FRONTEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:80"
     depends_on:

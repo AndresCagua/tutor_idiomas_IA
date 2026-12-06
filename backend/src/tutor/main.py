@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
+from starlette.middleware.cors import CORSMiddleware
 
 from tutor.config.settings import get_settings
 from tutor.presentation.http.errors import (
@@ -23,6 +24,14 @@ def create_app() -> FastAPI:
         version="0.1.0",
         description="API del tutor de inglés.",
     )
+    if settings.frontend_origin:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=[settings.frontend_origin],
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "Accept"],
+        )
     application.add_exception_handler(RequestValidationError, validation_error_handler)
     application.add_exception_handler(HTTPException, http_exception_handler)
     application.add_exception_handler(Exception, unexpected_error_handler)
