@@ -23,6 +23,11 @@ fi
 trap 'flock -u 9 || true; exec 9>&-' EXIT
 
 RUNTIME_ENV_FILE=".runtime.env"
+read_local_env_value() {
+  if [ -f ".env" ]; then
+    awk -F= -v key="$1" '$1 == key { print substr($0, index($0, "=") + 1); exit }' .env
+  fi
+}
 read_runtime_value() {
   awk -F= -v key="$1" '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$RUNTIME_ENV_FILE"
 }
@@ -119,10 +124,17 @@ PY
 BACKEND_HOST_PORT="$(find_free_port "${BACKEND_PORT_START:-18000}")"
 FRONTEND_HOST_PORT="$(find_free_port "$((BACKEND_HOST_PORT + 1))")"
 COMPOSE_PROJECT_NAME="$default_project_name"
+GEMINI_API_KEY_VALUE="${TUTOR_GEMINI_API_KEY:-}"
+if [ -z "$GEMINI_API_KEY_VALUE" ]; then
+  GEMINI_API_KEY_VALUE="$(read_local_env_value TUTOR_GEMINI_API_KEY)"
+fi
 : > "$RUNTIME_ENV_FILE"
 chmod 600 "$RUNTIME_ENV_FILE"
 printf 'BACKEND_HOST_PORT=%s\nFRONTEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\nTUTOR_ACCESS_TOKENS=%s\n' \
   "$BACKEND_HOST_PORT" "$FRONTEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" >> "$RUNTIME_ENV_FILE"
+if [ -n "$GEMINI_API_KEY_VALUE" ]; then
+  printf 'TUTOR_GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY_VALUE" >> "$RUNTIME_ENV_FILE"
+fi
 
 compose() {
   docker_compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"

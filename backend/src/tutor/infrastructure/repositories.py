@@ -3,11 +3,12 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from tutor.domain.entities import PracticeSession
+from tutor.application.progress_use_cases import ProgressSessionCounts
+from tutor.domain.entities import MessageRole, PracticeSession
 from tutor.infrastructure.mappers import to_domain, to_model
 from tutor.infrastructure.models import MessageModel, SessionModel
 
@@ -46,6 +47,37 @@ class SqlAlchemySessionRepository:
             )
             for row in result
         ]
+
+    async def get_progress_counts(self, owner_id: str) -> ProgressSessionCounts:
+        result = await self._session.execute(
+            select(
+                func.count(MessageModel.id),
+                func.count(
+                    case(
+                        (MessageModel.role == MessageRole.STUDENT, MessageModel.session_id),
+                        else_=None,
+                    )
+                ),
+            )
+            .select_from(SessionModel)
+            .outerjoin(MessageModel, MessageModel.session_id == SessionModel.id)
+            .where(SessionModel.owner_id == owner_id)
+            .group_by(SessionModel.id)
+        )
+        rows = result.all()
+        return ProgressSessionCounts(
+            sessions_completed=sum(bool(student_count) for _, student_count in rows),
+            messages=sum(message_count for message_count, _ in rows),
+        )
+
+    async def list_for_progress(self, owner_id: str) -> Sequence[PracticeSession]:
+        """Compatibilidad para consumidores antiguos; el caso de progreso usa agregados."""
+        result = await self._session.execute(
+            select(SessionModel)
+            .options(selectinload(SessionModel.messages))
+            .where(SessionModel.owner_id == owner_id)
+        )
+        return [to_domain(model) for model in result.scalars()]
 
     async def get(self, session_id: UUID, owner_id: str) -> PracticeSession | None:
         result = await self._session.execute(

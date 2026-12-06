@@ -44,9 +44,10 @@ async def http_exception_handler(request: Request, exception: Exception) -> JSON
 async def unexpected_error_handler(request: Request, exception: Exception) -> JSONResponse:
     """Convierte errores inesperados en una respuesta segura y estable."""
 
-    del request, exception
+    del exception
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        headers={"X-Request-ID": request.state.request_id},
         content={
             "error": {
                 "code": "internal_error",
