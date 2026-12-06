@@ -58,7 +58,11 @@ class ProcessVoiceTurn:
             PracticeMessage(content=tutor_text, role=MessageRole.TUTOR)
         )
         await self._repository.save(session, owner_id)
-        synthesized = await self._synthesis.synthesize(tutor_text)
+        try:
+            synthesized = await self._synthesis.synthesize(tutor_text)
+        except RuntimeError:
+            # Voice synthesis is an enhancement; textual tutor output remains valid.
+            synthesized = None
         return VoiceTurnResult(
             transcript=analysis.transcript.strip(),
             fluency_feedback=analysis.fluency_feedback.strip(),

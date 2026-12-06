@@ -36,6 +36,11 @@ class NoTts:
         return None
 
 
+class FailingTts:
+    async def synthesize(self, text: str):
+        raise RuntimeError("provider unavailable")
+
+
 @pytest.mark.asyncio
 async def test_voice_turn_persists_text_only_and_uses_text_fallback() -> None:
     repository = Repository()
@@ -53,6 +58,18 @@ async def test_voice_turn_persists_text_only_and_uses_text_fallback() -> None:
     assert b"audio" not in b"".join(
         message.content.encode() for message in repository.session.messages
     )
+    assert repository.saved
+
+
+@pytest.mark.asyncio
+async def test_voice_turn_uses_text_fallback_when_tts_fails() -> None:
+    repository = Repository()
+    result = await ProcessVoiceTurn(repository, Analysis(), FailingTts()).execute(
+        repository.session.id, "user-a", b"audio", "audio/webm", None
+    )
+
+    assert result.audio is None
+    assert result.tutor_text
     assert repository.saved
 
 

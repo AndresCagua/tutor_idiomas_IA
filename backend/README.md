@@ -23,7 +23,7 @@ En este MVP no se persisten cierres explícitos de sesión, correcciones de mens
 
 `POST /api/v1/sessions/{session_id}/voice-turns` recibe `multipart/form-data` con el campo `audio` y un `language` opcional. Acepta `audio/webm`, `audio/ogg`, `audio/wav` y `audio/m4a`, con un máximo de 10 MiB; el cliente debe limitar la grabación a 60 segundos. Gemini analiza transcripción y fluidez mediante un gateway, sin evaluación fonética detallada. Se guardan únicamente el transcript y el feedback como mensajes de texto: nunca se persisten bytes de audio.
 
-La síntesis usa un puerto separado. Sin proveedor TTS configurado, la respuesta devuelve `audio: null` y `tutor_text` sigue siendo el fallback seguro.
+La síntesis usa un puerto separado. Para habilitar Gemini TTS configure `TUTOR_GEMINI_TTS_MODEL=gemini-3.8-flash-tts` y, opcionalmente, `TUTOR_GEMINI_TTS_VOICE=Kore`. El backend llama a `POST /v1beta/interactions` con `response_format=audio`, convierte el audio completado (normalmente WAV) a base64 y nunca lo persiste. Si el modelo no está configurado o el proveedor falla, la respuesta devuelve `audio: null` y `tutor_text` sigue siendo el fallback seguro.
 
 ## Práctica de entrevistas técnicas
 

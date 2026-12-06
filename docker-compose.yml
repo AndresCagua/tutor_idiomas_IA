@@ -7,6 +7,8 @@ services:
       TUTOR_ENVIRONMENT: ${TUTOR_ENVIRONMENT:-development}
       TUTOR_LOG_LEVEL: ${TUTOR_LOG_LEVEL:-INFO}
       TUTOR_GEMINI_API_KEY: ${TUTOR_GEMINI_API_KEY:-}
+      TUTOR_GEMINI_TTS_MODEL: ${TUTOR_GEMINI_TTS_MODEL:-}
+      TUTOR_GEMINI_TTS_VOICE: ${TUTOR_GEMINI_TTS_VOICE:-Kore}
       TUTOR_ACCESS_TOKENS: ${TUTOR_ACCESS_TOKENS:?TUTOR_ACCESS_TOKENS debe definir token=usuario}
       TUTOR_DATABASE_URL: ${TUTOR_DATABASE_URL:-sqlite+aiosqlite:///./data/tutor.db}
       TUTOR_FRONTEND_ORIGINS: http://127.0.0.1:${FRONTEND_HOST_PORT:?FRONTEND_HOST_PORT debe ser asignado por scripts/start-local.sh},http://localhost:4321

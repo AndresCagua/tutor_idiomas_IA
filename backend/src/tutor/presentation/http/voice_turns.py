@@ -15,6 +15,7 @@ from tutor.application.voice_turn_use_cases import ProcessVoiceTurn
 from tutor.config.settings import get_settings
 from tutor.infrastructure.database import get_session as get_database_session
 from tutor.infrastructure.gemini.gateway import GeminiGateway
+from tutor.infrastructure.gemini.tts import GeminiSpeechSynthesisGateway
 from tutor.infrastructure.repositories import SqlAlchemySessionRepository
 from tutor.infrastructure.speech import TextFallbackSpeechGateway
 from tutor.presentation.http.auth import AuthenticatedUser, current_user
@@ -41,8 +42,16 @@ async def analysis_gateway() -> AsyncGenerator[SpeechAnalysisGateway, None]:
         await adapter.close()
 
 
-async def synthesis_gateway() -> SpeechSynthesisGateway:
-    return TextFallbackSpeechGateway()
+async def synthesis_gateway() -> AsyncGenerator[SpeechSynthesisGateway, None]:
+    settings = get_settings()
+    if not settings.gemini_tts_model:
+        yield TextFallbackSpeechGateway()
+        return
+    adapter = GeminiSpeechSynthesisGateway(settings)
+    try:
+        yield adapter
+    finally:
+        await adapter.close()
 
 
 @router.post(
