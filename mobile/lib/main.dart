@@ -182,7 +182,8 @@ class _HomePageState extends State<HomePage> {
                 children: data
                     .map((item) => ListTile(
                         title: Text(goalLabel(item.goal)),
-                        subtitle: Text('Level ${item.level}'),
+                        subtitle: Text(
+                            'Level ${item.level} · ${formatSessionDate(item.createdAt)}'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _openSession(item)))
                     .toList());
@@ -464,23 +465,51 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             GestureDetector(
-                onLongPressStart: (_) => _start(),
-                onLongPressEnd: (_) => _stop(),
-                child: FilledButton.icon(
-                    onPressed: sending ? null : _start,
-                    icon: Icon(recording ? Icons.mic : Icons.mic_none),
-                    label: Text(recording
-                        ? 'Suelta para enviar'
-                        : 'Mantén para hablar'))),
+                onLongPressStart: sending ? null : (_) => _start(),
+                onLongPressEnd: sending ? null : (_) => _stop(),
+                child: Semantics(
+                    button: true,
+                    label: 'Mantén pulsado para hablar y suelta para enviar',
+                    child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                            color: sending
+                                ? Theme.of(context).disabledColor
+                                : Theme.of(context).colorScheme.primary,
+                            borderRadius: BorderRadius.circular(24)),
+                        child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(recording ? Icons.mic : Icons.mic_none,
+                                  color: Colors.white),
+                              const SizedBox(width: 8),
+                              Text(
+                                  recording
+                                      ? 'Suelta para enviar'
+                                      : sending
+                                          ? 'Analizando tu voz…'
+                                          : 'Mantén para hablar',
+                                  style: const TextStyle(color: Colors.white)),
+                            ])))),
             if (result != null) ...[
               if (result!.exercise != null) ...[
+                const SizedBox(height: 8),
                 Text('Ejercicio: ${result!.exercise!.objective}'),
                 Text(result!.exercise!.expectedText),
                 Text('Siguiente paso: ${result!.exercise!.nextStep}'),
               ],
+              const SizedBox(height: 8),
               Text('Transcripción: ${result!.transcript}'),
               Text('Feedback: ${result!.fluencyFeedback}'),
               Text('Tutor: ${result!.tutorText}'),
+              if (result!.audioBase64 != null &&
+                  result!.audioContentType != null)
+                OutlinedButton.icon(
+                    onPressed: () => widget.audioService.play(
+                        audio: base64Decode(result!.audioBase64!),
+                        contentType: result!.audioContentType!),
+                    icon: const Icon(Icons.volume_up),
+                    label: const Text('Escuchar feedback hablado')),
             ],
           ])));
 }
@@ -599,6 +628,9 @@ class _ExercisePageState extends State<ExercisePage> {
                           '${result!.isCorrect ? 'Correct!' : 'Keep practicing.'}\n${result!.feedback}'))),
           ])));
 }
+
+String formatSessionDate(DateTime value) =>
+    '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
 
 String goalLabel(PracticeGoal goal) => switch (goal) {
       PracticeGoal.conversation => 'Conversation',
