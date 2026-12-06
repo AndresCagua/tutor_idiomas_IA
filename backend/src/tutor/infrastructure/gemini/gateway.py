@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import logging
 from typing import Any
 
 import httpx
@@ -11,6 +12,7 @@ from tutor.application.speech_ports import SpeechAnalysis
 from tutor.config.settings import Settings
 
 _TRANSIENT_STATUS_CODES = {429, 500, 502, 503, 504}
+_logger = logging.getLogger("tutor.gemini")
 
 
 class GeminiGateway:
@@ -110,6 +112,15 @@ class GeminiGateway:
                 return text.strip()
             except httpx.HTTPStatusError as exc:
                 code = exc.response.status_code
+                _logger.warning(
+                    "Gemini rechazó la solicitud",
+                    extra={
+                        "provider_status": code,
+                        "provider_model": self._settings.gemini_model,
+                        "provider_error": exc.response.text[:500],
+                        "attempt": attempt + 1,
+                    },
+                )
                 if code in _TRANSIENT_STATUS_CODES and attempt + 1 < attempts:
                     await asyncio.sleep(0.1 * (attempt + 1))
                     continue
