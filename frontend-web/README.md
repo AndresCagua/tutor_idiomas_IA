@@ -12,7 +12,7 @@ export PUBLIC_API_BASE_URL="http://localhost:8000"
 npm run dev
 ```
 
-`PUBLIC_API_BASE_URL` debe ser la URL que imprima `scripts/start-local.sh` en cada arranque; no se fija ningún puerto en el código. Para el servidor Astro de desarrollo, configurá `TUTOR_FRONTEND_ORIGINS=http://localhost:4321` en el backend; Compose agrega automáticamente su origen dinámico y conserva también `http://localhost:4321`. Si usás otro origen local, separá los valores con comas. El token se ingresa en el formulario de la aplicación y se conserva únicamente en `localStorage` del navegador; no se incorpora a la imagen ni a los assets generados. No guardes tokens en archivos versionados ni agregues `.env` al repositorio.
+`PUBLIC_API_BASE_URL` debe ser la URL que imprima `scripts/start-local.sh` en cada arranque; no se fija ningún puerto en el código. Para el servidor Astro de desarrollo, configurá `TUTOR_FRONTEND_ORIGINS=http://localhost:4321` en el backend. Si Astro usa otro puerto, por ejemplo `4322`, configurá `TUTOR_FRONTEND_ORIGINS=http://localhost:4322` (o una lista separada por comas); en Compose se agrega automáticamente el origen dinámico publicado y `http://localhost:4321`. El token se ingresa en el formulario de la aplicación y se conserva únicamente en la memoria de la pestaña; no se incorpora a la imagen, a los assets generados, al historial ni a `localStorage`. No guardes tokens en archivos versionados ni agregues `.env` al repositorio.
 
 ## Checks
 

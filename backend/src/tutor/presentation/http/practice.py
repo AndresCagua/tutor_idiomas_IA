@@ -134,6 +134,9 @@ async def evaluate_answer(
     user: AuthenticatedUser = Depends(current_user),
     language_model: LanguageModelGateway = Depends(gateway),
 ) -> EvaluationResponse:
+    previous = await exercise_repository.get_evaluation(exercise_id, user.user_id)
+    if previous is None and await exercise_repository.get(exercise_id, user.user_id) is None:
+        raise HTTPException(status_code=404, detail="El ejercicio no existe.")
     async with exercise_repository.lock_for(exercise_id):
         previous = await exercise_repository.get_evaluation(exercise_id, user.user_id)
         if previous is not None:

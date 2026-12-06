@@ -46,7 +46,7 @@ import '../styles/global.css';
       import { createApi, type PracticeGoal, type Session } from '../lib/api';
 
       const baseUrl = import.meta.env.PUBLIC_API_BASE_URL || 'http://localhost:8000';
-      let api = createApi({ baseUrl, token: localStorage.getItem('tutor-token') || '' });
+      let api = createApi({ baseUrl, token: '' });
       let activeView = 'conversation';
       let selectionVersion = 0;
       let tokenVersion = 0;
@@ -131,18 +131,20 @@ import '../styles/global.css';
         const form = event.currentTarget as HTMLFormElement;
         const data = new FormData(form);
         const level = String(data.get('level') || '').trim();
-        const requestVersion = selectionVersion;
         if (!level) return;
+        selectionVersion += 1;
+        const requestVersion = selectionVersion;
         const button = form.querySelector('button') as HTMLButtonElement;
         button.disabled = true;
         showNotice('Creando sesión…');
         try {
           const session = await api.createSession(data.get('goal') as PracticeGoal, level);
-          if (selectionVersion !== requestVersion) return;
-          activeView = 'conversation';
-          document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item.getAttribute('data-view') === 'conversation'));
           await loadSessions();
-          if (selectionVersion === requestVersion) renderSession(session);
+          if (selectionVersion === requestVersion) {
+            activeView = 'conversation';
+            document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item.getAttribute('data-view') === 'conversation'));
+            renderSession(session);
+          }
           showNotice();
         } catch (error) {
           showNotice(error instanceof Error ? error.message : 'No se pudo crear la sesión.');
@@ -161,7 +163,6 @@ import '../styles/global.css';
         activeView = 'conversation';
         panel.innerHTML = '<div class="empty"><h2>Elige o crea una sesión</h2><p>Tu práctica aparecerá aquí.</p></div>';
         document.querySelectorAll('.tab').forEach((item) => item.classList.toggle('active', item.getAttribute('data-view') === 'conversation'));
-        localStorage.setItem('tutor-token', token);
         api = createApi({ baseUrl, token });
         showNotice('Token guardado en este navegador.');
         loadSessions();
@@ -177,7 +178,7 @@ import '../styles/global.css';
         else if (current) renderSession(current);
       }));
       const tokenInput = document.querySelector('#access-token input') as HTMLInputElement | null;
-      if (tokenInput) tokenInput.value = localStorage.getItem('tutor-token') || '';
+      if (tokenInput) tokenInput.value = '';
       loadSessions();
     </script>
   </body>

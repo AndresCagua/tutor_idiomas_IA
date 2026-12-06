@@ -12,8 +12,9 @@ from tutor.domain.practice import Exercise, ExerciseEvaluation
 class InMemoryExerciseRepository:
     def __init__(self, max_items_per_owner: int = 1_000) -> None:
         self._items: dict[str, OrderedDict[UUID, Exercise]] = {}
-        self._evaluations: dict[str, dict[UUID, ExerciseEvaluation]] = {}
+        self._evaluations: dict[str, OrderedDict[UUID, ExerciseEvaluation]] = {}
         self._locks: dict[UUID, asyncio.Lock] = {}
+        self._lock_users: dict[UUID, int] = {}
         self._max_items_per_owner = max_items_per_owner
 
     async def add(self, exercise: Exercise, owner_id: str) -> Exercise:
@@ -36,12 +37,22 @@ class InMemoryExerciseRepository:
     async def get_evaluation(
         self, exercise_id: UUID, owner_id: str
     ) -> ExerciseEvaluation | None:
-        return self._evaluations.get(owner_id, {}).get(exercise_id)
+        evaluations = self._evaluations.get(owner_id)
+        if evaluations is None:
+            return None
+        evaluation = evaluations.get(exercise_id)
+        if evaluation is not None:
+            evaluations.move_to_end(exercise_id)
+        return evaluation
 
     async def save_evaluation(
         self, evaluation: ExerciseEvaluation, owner_id: str
     ) -> None:
-        self._evaluations.setdefault(owner_id, {})[evaluation.exercise_id] = evaluation
+        evaluations = self._evaluations.setdefault(owner_id, OrderedDict())
+        evaluations[evaluation.exercise_id] = evaluation
+        evaluations.move_to_end(evaluation.exercise_id)
+        while len(evaluations) > self._max_items_per_owner:
+            evaluations.popitem(last=False)
 
     async def delete(self, exercise_id: UUID, owner_id: str) -> None:
         owner_items = self._items.get(owner_id)
@@ -51,10 +62,17 @@ class InMemoryExerciseRepository:
     @asynccontextmanager
     async def lock_for(self, exercise_id: UUID) -> AsyncIterator[None]:
         lock = self._locks.setdefault(exercise_id, asyncio.Lock())
-        async with lock:
-            yield
-        if not lock.locked():
-            self._locks.pop(exercise_id, None)
+        self._lock_users[exercise_id] = self._lock_users.get(exercise_id, 0) + 1
+        try:
+            async with lock:
+                yield
+        finally:
+            users = self._lock_users[exercise_id] - 1
+            if users == 0:
+                self._lock_users.pop(exercise_id, None)
+                self._locks.pop(exercise_id, None)
+            else:
+                self._lock_users[exercise_id] = users
 
 
 exercise_repository = InMemoryExerciseRepository()
