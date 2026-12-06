@@ -1,17 +1,26 @@
-from fastapi import FastAPI
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
+from starlette.responses import Response
 
 from tutor.config.settings import get_settings
+from tutor.infrastructure.observability import StructuredFormatter
 from tutor.presentation.http.errors import (
     http_exception_handler,
     unexpected_error_handler,
     validation_error_handler,
 )
 from tutor.presentation.http.health import router as health_router
+from tutor.presentation.http.interview import router as interview_router
 from tutor.presentation.http.messages import router as messages_router
 from tutor.presentation.http.practice import router as practice_router
+from tutor.presentation.http.progress import router as progress_router
 from tutor.presentation.http.sessions import router as sessions_router
 
 
@@ -40,6 +49,42 @@ def create_app() -> FastAPI:
     application.include_router(sessions_router)
     application.include_router(messages_router)
     application.include_router(practice_router)
+    application.include_router(interview_router)
+    application.include_router(progress_router)
+
+    access_logger = logging.getLogger("tutor.http")
+    if not access_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(StructuredFormatter())
+        access_logger.addHandler(handler)
+        access_logger.setLevel(logging.INFO)
+        access_logger.propagate = False
+
+    @application.middleware("http")
+    async def request_observability(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        raw_request_id = request.headers.get("X-Request-ID", "")
+        try:
+            request_id = str(UUID(raw_request_id))
+        except (ValueError, AttributeError):
+            request_id = str(uuid4())
+        started = time.perf_counter()
+        response = await call_next(request)
+        duration_ms = round((time.perf_counter() - started) * 1000, 2)
+        response.headers["X-Request-ID"] = request_id
+        access_logger.info(
+            "http.request.completed",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": response.status_code,
+                "duration_ms": duration_ms,
+            },
+        )
+        return response
+
     return application
 
 

@@ -6,13 +6,18 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
+from tutor.domain.interview import InterviewEvaluation, InterviewScenario
 from tutor.domain.practice import Exercise, ExerciseEvaluation
+
+MAX_PENDING_INTERVIEWS_PER_OWNER = 20
 
 
 class InMemoryExerciseRepository:
     def __init__(self, max_items_per_owner: int = 1_000) -> None:
         self._items: dict[str, OrderedDict[UUID, Exercise]] = {}
         self._evaluations: dict[str, OrderedDict[UUID, ExerciseEvaluation]] = {}
+        self._interviews: dict[str, OrderedDict[UUID, InterviewScenario]] = {}
+        self._interview_evaluations: dict[str, OrderedDict[UUID, InterviewEvaluation]] = {}
         self._locks: dict[UUID, asyncio.Lock] = {}
         self._lock_users: dict[UUID, int] = {}
         self._max_items_per_owner = max_items_per_owner
@@ -34,6 +39,10 @@ class InMemoryExerciseRepository:
             owner_items.move_to_end(exercise_id)
         return exercise
 
+    async def list_evaluations(self, owner_id: str) -> list[ExerciseEvaluation]:
+        evaluations = self._evaluations.get(owner_id)
+        return list(evaluations.values()) if evaluations is not None else []
+
     async def get_evaluation(
         self, exercise_id: UUID, owner_id: str
     ) -> ExerciseEvaluation | None:
@@ -53,6 +62,43 @@ class InMemoryExerciseRepository:
         evaluations.move_to_end(evaluation.exercise_id)
         while len(evaluations) > self._max_items_per_owner:
             evaluations.popitem(last=False)
+
+    async def add_interview(self, scenario: InterviewScenario, owner_id: str) -> InterviewScenario:
+        items = self._interviews.setdefault(owner_id, OrderedDict())
+        items[scenario.id] = scenario
+        items.move_to_end(scenario.id)
+        while len(items) > MAX_PENDING_INTERVIEWS_PER_OWNER:
+            items.popitem(last=False)
+        return scenario
+
+    async def get_interview(self, scenario_id: UUID, owner_id: str) -> InterviewScenario | None:
+        items = self._interviews.get(owner_id)
+        if items is None:
+            return None
+        scenario = items.get(scenario_id)
+        if scenario is not None:
+            items.move_to_end(scenario_id)
+        return scenario
+
+    async def get_interview_evaluation(
+        self, scenario_id: UUID, owner_id: str
+    ) -> InterviewEvaluation | None:
+        evaluations = self._interview_evaluations.get(owner_id)
+        return evaluations.get(scenario_id) if evaluations is not None else None
+
+    async def save_interview_evaluation(
+        self, evaluation: InterviewEvaluation, owner_id: str
+    ) -> None:
+        evaluations = self._interview_evaluations.setdefault(owner_id, OrderedDict())
+        evaluations[evaluation.scenario_id] = evaluation
+        evaluations.move_to_end(evaluation.scenario_id)
+        while len(evaluations) > self._max_items_per_owner:
+            evaluations.popitem(last=False)
+
+    async def delete_interview(self, scenario_id: UUID, owner_id: str) -> None:
+        items = self._interviews.get(owner_id)
+        if items is not None:
+            items.pop(scenario_id, None)
 
     async def delete(self, exercise_id: UUID, owner_id: str) -> None:
         owner_items = self._items.get(owner_id)

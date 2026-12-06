@@ -47,6 +47,14 @@ class SqlAlchemySessionRepository:
             for row in result
         ]
 
+    async def list_for_progress(self, owner_id: str) -> Sequence[PracticeSession]:
+        result = await self._session.execute(
+            select(SessionModel)
+            .options(selectinload(SessionModel.messages))
+            .where(SessionModel.owner_id == owner_id)
+        )
+        return [to_domain(model) for model in result.scalars()]
+
     async def get(self, session_id: UUID, owner_id: str) -> PracticeSession | None:
         result = await self._session.execute(
             select(SessionModel)
