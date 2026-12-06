@@ -39,16 +39,40 @@ class NativeVoiceAudioService implements VoiceAudioService {
   @override
   Future<List<int>> stopRecording() async {
     final path = await _recorder.stop();
-    final recordingPath = path ?? _path;
+    final originalPath = _path;
+    final candidatePaths = <String>[
+      if (path != null) path,
+      if (originalPath != null && originalPath != path) originalPath,
+    ];
     _path = null;
-    if (recordingPath == null) {
+    if (candidatePaths.isEmpty) {
       throw StateError('No hay una grabación activa.');
     }
-    final file = File(recordingPath);
+    File? file;
     try {
+      // Android puede devolver desde stop() una ruta distinta de la entregada
+      // al iniciar, o terminar de materializar el M4A unos milisegundos tarde.
+      for (var attempt = 0; attempt < 20 && file == null; attempt++) {
+        for (final candidate in candidatePaths) {
+          final candidateFile = File(candidate);
+          if (await candidateFile.exists() && await candidateFile.length() > 0) {
+            file = candidateFile;
+            break;
+          }
+        }
+        if (file == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+      if (file == null) {
+        throw StateError('No se encontró el archivo temporal de grabación.');
+      }
       return await file.readAsBytes();
     } finally {
-      if (await file.exists()) await file.delete();
+      for (final candidate in candidatePaths) {
+        final candidateFile = File(candidate);
+        if (await candidateFile.exists()) await candidateFile.delete();
+      }
     }
   }
 

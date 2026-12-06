@@ -77,6 +77,9 @@ class IoHttpTransport implements HttpTransport, MultipartHttpTransport {
         '--$boundary\r\nContent-Disposition: form-data; name="audio"; filename="$filename"\r\nContent-Type: $contentType\r\n\r\n');
     body.addAll(audio);
     write('\r\n--$boundary--\r\n');
+    // El túnel HTTPS puede rechazar uploads chunked; declarar el tamaño evita
+    // que el servidor espere un cierre de stream que nunca llega.
+    requestHeaders['Content-Length'] = body.length.toString();
     final client = HttpClient();
     try {
       return await _sendBytes(client, uri, 'POST', requestHeaders, body)
@@ -112,10 +115,10 @@ class ApiClient {
       {required String baseUrl,
       required this.token,
       HttpTransport? transport,
-      this.timeout = const Duration(seconds: 15),
+      this.timeout = const Duration(seconds: 60),
       bool allowInsecureLanHttp = false})
       : _baseUrl = _validatedBaseUrl(baseUrl, allowInsecureLanHttp),
-        _transport = transport ?? IoHttpTransport();
+        _transport = transport ?? IoHttpTransport(timeout: timeout);
   final String token;
   final Duration timeout;
   final String _baseUrl;
