@@ -97,6 +97,7 @@ import '../styles/global.css';
         const voiceStatus = document.querySelector('#voice-status') as HTMLElement;
         const voiceResult = document.querySelector('#voice-result') as HTMLElement;
         let voicePlayback: HTMLAudioElement | null = null;
+        let browserFeedbackText = '';
         let recorder: MediaRecorder | null = null;
         let chunks: Blob[] = [];
         let recording = false;
@@ -110,7 +111,9 @@ import '../styles/global.css';
         const showVoiceResult = (transcript: string, feedback: string, tutorText: string, exercise?: { objective: string; expected_text: string; next_step: string } | null, audioSource?: string | null) => {
           voiceResult.hidden = false;
           const exerciseHtml = exercise ? `<p><strong>Ejercicio oral</strong><br />${escapeHtml(exercise.objective)}<br /><em>${escapeHtml(exercise.expected_text)}</em><br /><span>${escapeHtml(exercise.next_step)}</span></p>` : '';
-          const audioHtml = audioSource ? '<button id="replay-voice-feedback" class="secondary" type="button">🔊 Reproducir feedback hablado</button>' : '';
+          browserFeedbackText = tutorText;
+          const canUseBrowserSpeech = !audioSource && 'speechSynthesis' in window;
+          const audioHtml = audioSource || canUseBrowserSpeech ? '<button id="replay-voice-feedback" class="secondary" type="button">🔊 Escuchar feedback hablado</button>' : '';
           voiceResult.innerHTML = `${exerciseHtml}<p><strong>Transcripción</strong><br />${escapeHtml(transcript)}</p><p><strong>Feedback</strong><br />${escapeHtml(feedback)}</p><p><strong>Tutor</strong><br />${escapeHtml(tutorText)}</p>${audioHtml}`;
           if (audioSource) {
             voicePlayback = new Audio(audioSource);
@@ -119,18 +122,31 @@ import '../styles/global.css';
             });
           } else {
             voicePlayback = null;
+            if (canUseBrowserSpeech) {
+              document.querySelector('#replay-voice-feedback')?.addEventListener('click', () => {
+                void playVoiceFeedback();
+              });
+            }
           }
         };
         const playVoiceFeedback = async () => {
-          if (!voicePlayback) return false;
-          try {
-            await voicePlayback.play();
-            setVoiceStatus('Reproduciendo el feedback hablado.');
-            return true;
-          } catch {
-            setVoiceStatus('El audio está disponible. Pulsa «Reproducir feedback hablado» para escucharlo.', true);
-            return false;
+          if (voicePlayback) {
+            try {
+              await voicePlayback.play();
+              setVoiceStatus('Reproduciendo el feedback hablado.');
+              return true;
+            } catch {
+              setVoiceStatus('El audio está disponible. Pulsa «Escuchar feedback hablado» para escucharlo.', true);
+              return false;
+            }
           }
+          if ('speechSynthesis' in window && browserFeedbackText) {
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(new SpeechSynthesisUtterance(browserFeedbackText));
+            setVoiceStatus('Reproduciendo el feedback hablado con la voz del navegador.');
+            return true;
+          }
+          return false;
         };
         const stopRecording = () => {
           if (recorder && recorder.state === 'recording') recorder.stop();
