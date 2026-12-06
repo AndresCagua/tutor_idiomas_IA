@@ -257,7 +257,14 @@ class ApiClient {
             contentType: contentType,
             language: language);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ApiException(response.statusCode, 'No se pudo enviar el audio.');
+      var message = 'No se pudo enviar el audio (${response.statusCode}).';
+      try {
+        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        if (json['detail'] is String) {
+          message = json['detail'] as String;
+        }
+      } catch (_) {}
+      throw ApiException(response.statusCode, message);
     }
     return VoiceTurn.fromJson(
         jsonDecode(response.body) as Map<String, dynamic>);

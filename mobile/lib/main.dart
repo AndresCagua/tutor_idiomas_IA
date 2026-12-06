@@ -413,20 +413,38 @@ class VoiceTurnPanel extends StatefulWidget {
 class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
   bool recording = false;
   bool sending = false;
+  bool _starting = false;
+  bool _stopRequested = false;
   VoiceTurn? result;
 
   Future<void> _start() async {
-    if (recording || sending) return;
+    if (recording || sending || _starting) return;
+    _starting = true;
+    _stopRequested = false;
     try {
       await widget.audioService.requestPermission();
       await widget.audioService.startRecording();
-      if (mounted) setState(() => recording = true);
+      if (!mounted) {
+        _starting = false;
+        return;
+      }
+      setState(() => recording = true);
+      final shouldStop = _stopRequested;
+      _starting = false;
+      if (shouldStop) {
+        await _stop();
+      }
     } catch (error) {
+      _starting = false;
       if (mounted) _showError(error);
     }
   }
 
   Future<void> _stop() async {
+    if (_starting) {
+      _stopRequested = true;
+      return;
+    }
     if (!recording) return;
     setState(() {
       recording = false;
