@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     gemini_base_url: str = "https://generativelanguage.googleapis.com"
     gemini_model: str = "gemini-3.1-flash-lite"
     gemini_timeout_seconds: float = 10.0
+    gemini_audio_timeout_seconds: float = 60.0
     gemini_max_retries: int = 1
     gemini_tts_model: str = ""
     gemini_tts_voice: str = "Kore"

@@ -63,7 +63,8 @@ class GeminiGateway:
                         "data": base64.b64encode(audio).decode(),
                     }
                 },
-            ]
+            ],
+            timeout=self._settings.gemini_audio_timeout_seconds,
         )
         try:
             parsed = json.loads(data)
@@ -87,7 +88,9 @@ class GeminiGateway:
     async def generate_reply(self, prompt: str) -> str:
         return await self._generate([{"text": prompt}])
 
-    async def _generate(self, parts: list[dict[str, Any]]) -> str:
+    async def _generate(
+        self, parts: list[dict[str, Any]], timeout: float | None = None
+    ) -> str:
         if not self._settings.gemini_api_key:
             raise RuntimeError("La integración con Gemini no está configurada.")
 
@@ -103,6 +106,7 @@ class GeminiGateway:
                     url,
                     headers={"x-goog-api-key": self._settings.gemini_api_key},
                     json=payload,
+                    timeout=timeout,
                 )
                 response.raise_for_status()
                 data: Any = response.json()
