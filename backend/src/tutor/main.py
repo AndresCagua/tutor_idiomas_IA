@@ -10,6 +10,7 @@ from tutor.presentation.http.errors import (
 )
 from tutor.presentation.http.health import router as health_router
 from tutor.presentation.http.messages import router as messages_router
+from tutor.presentation.http.practice import router as practice_router
 from tutor.presentation.http.sessions import router as sessions_router
 
 
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(sessions_router)
     application.include_router(messages_router)
+    application.include_router(practice_router)
     return application
 
 
