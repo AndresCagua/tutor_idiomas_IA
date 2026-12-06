@@ -1,6 +1,7 @@
 """Prompts y parsing del ejercicio oral guiado."""
 
 import json
+import re
 
 from tutor.domain.entities import OralExercise
 
@@ -17,7 +18,7 @@ def exercise_prompt(objective: str, goal: str, level: str) -> str:
 
 def parse_exercise(raw: str) -> OralExercise:
     try:
-        data = json.loads(raw)
+        data = json.loads(_extract_json(raw))
         objective = data["objective"]
         expected_text = data["expected_text"]
         next_step = data["next_step"]
@@ -31,3 +32,11 @@ def parse_exercise(raw: str) -> OralExercise:
         expected_text=expected_text.strip(),
         next_step=next_step.strip(),
     )
+
+
+def _extract_json(raw: str) -> str:
+    cleaned = raw.strip()
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    if fenced is not None:
+        return fenced.group(1).strip()
+    return cleaned
