@@ -30,7 +30,7 @@ El texto del ejercicio, su estado y los intentos/feedback textuales pueden persi
 - T4 [S5] Persistir estado textual sin audio y adaptar API/clientes — route: inline — commit: pendiente
 - T5 [S1-S5] Documentar slices y validar flujo end-to-end — route: inline — commit: pendiente
 
-Estado de validación: implementación completada; la prueba real del primer turno respondió HTTP 200 con ejercicio, texto esperado y siguiente paso. Una segunda prueba real en la misma sesión respondió HTTP 200 con feedback y siguiente paso. La recuperación de sesión respondió HTTP 200 con cuatro mensajes y el resumen del ejercicio. La fila persistida contiene un intento textual y no contiene campos de audio; la respuesta pública continúa exponiendo el resumen del ejercicio, no la colección completa de intentos. Hubo además 503 transitorios del proveedor Gemini durante algunas corridas consecutivas, sin impedir la validación final.
+Estado de validación: implementación completada; la prueba real del primer turno respondió HTTP 200 con ejercicio, texto esperado y siguiente paso. Una segunda prueba real en la misma sesión respondió HTTP 200 con feedback y siguiente paso. La recuperación de sesión respondió HTTP 200 con cuatro mensajes y el resumen del ejercicio. La fila persistida contiene un intento textual y no contiene campos de audio; la respuesta pública continúa exponiendo el resumen del ejercicio, no la colección completa de intentos. Hubo además 503 transitorios del proveedor Gemini durante algunas corridas consecutivas, sin impedir la validación final. La prueba real de Kokoro generó WAV PCM_16 válido a 24 kHz (`audio/wav`, 157244 bytes) y el endpoint de voz devolvió `audio_present=true` y `audio_content_type=audio/wav` usando `TUTOR_TTS_PROVIDER=kokoro`.
 
 Criterio de persistencia: el agregado y el repositorio guardan únicamente el JSON textual de `oral_exercise`; no se persisten audios.
 
@@ -53,3 +53,6 @@ El usuario indicó: "pero no me habla como antes, si que me de el feedback habla
 
 ### L6
 El diagnóstico real confirmó que Gemini TTS sí responde con audio WAV dentro de `steps[].content[]`; el gateway fue adaptado para extraer esa variante y las pruebas unitarias pasan. La prueba directa del gateway produjo audio (`audio/wav`), pero el endpoint de voz devolvió temporalmente `audio_present=false` porque Gemini respondió HTTP 429 (límite de solicitudes). El fallback textual se conserva correctamente y el motivo queda registrado sin exponer secretos.
+
+### L7
+Se incorporó Kokoro como proveedor local principal de síntesis. La imagen instala `espeak-ng` y PyTorch CPU 2.6, requisito de la versión actual de Kokoro; el adaptador carga el pipeline de forma diferida, genera WAV PCM_16 a 24 kHz en memoria y no persiste audio. La configuración usa `TUTOR_TTS_PROVIDER=kokoro`, `TUTOR_KOKORO_LANGUAGE=a` y `TUTOR_KOKORO_VOICE=af_heart`. Se agregó una prueba unitaria del adaptador y queda pendiente la validación real de síntesis dentro del contenedor después de reconstruir la imagen.

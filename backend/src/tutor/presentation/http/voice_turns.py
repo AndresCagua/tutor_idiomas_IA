@@ -16,6 +16,7 @@ from tutor.config.settings import get_settings
 from tutor.infrastructure.database import get_session as get_database_session
 from tutor.infrastructure.gemini.gateway import GeminiGateway
 from tutor.infrastructure.gemini.tts import GeminiSpeechSynthesisGateway
+from tutor.infrastructure.kokoro_tts import KokoroSpeechSynthesisGateway
 from tutor.infrastructure.repositories import SqlAlchemySessionRepository
 from tutor.infrastructure.speech import TextFallbackSpeechGateway
 from tutor.presentation.http.auth import AuthenticatedUser, current_user
@@ -60,6 +61,9 @@ async def analysis_gateway() -> AsyncGenerator[GeminiGateway, None]:
 
 async def synthesis_gateway() -> AsyncGenerator[SpeechSynthesisGateway, None]:
     settings = get_settings()
+    if settings.tts_provider.lower() == "kokoro":
+        yield KokoroSpeechSynthesisGateway(settings)
+        return
     if not settings.gemini_tts_model:
         yield TextFallbackSpeechGateway()
         return

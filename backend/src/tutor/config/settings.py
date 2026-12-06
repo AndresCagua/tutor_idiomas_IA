@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     speech_max_seconds: int = 60
     speech_max_bytes: int = 10 * 1024 * 1024
     tts_provider: str = ""
+    kokoro_language: str = "a"
+    kokoro_voice: str = "af_heart"
     access_tokens: str = ""
     frontend_origins: str = "http://localhost:4321"
     instance_id: str = Field(default_factory=lambda: uuid4().hex)

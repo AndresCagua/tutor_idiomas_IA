@@ -23,7 +23,9 @@ En este MVP no se persisten cierres explícitos de sesión, correcciones de mens
 
 `POST /api/v1/sessions/{session_id}/voice-turns` recibe `multipart/form-data` con el campo `audio` y un `language` opcional. Acepta `audio/webm`, `audio/ogg`, `audio/wav` y `audio/m4a`, con un máximo de 10 MiB; el cliente debe limitar la grabación a 60 segundos. Gemini analiza transcripción y fluidez mediante un gateway, sin evaluación fonética detallada. Se guardan únicamente el transcript y el feedback como mensajes de texto: nunca se persisten bytes de audio.
 
-La síntesis usa un puerto separado. Para habilitar Gemini TTS configure `TUTOR_GEMINI_TTS_MODEL=gemini-3.8-flash-tts` y, opcionalmente, `TUTOR_GEMINI_TTS_VOICE=Kore`. El backend llama a `POST /v1beta/interactions` con `response_format=audio`, convierte el audio completado (normalmente WAV) a base64 y nunca lo persiste. Si el modelo no está configurado o el proveedor falla, la respuesta devuelve `audio: null` y `tutor_text` sigue siendo el fallback seguro.
+La síntesis usa un puerto separado. El proveedor local recomendado es Kokoro: `TUTOR_TTS_PROVIDER=kokoro`, `TUTOR_KOKORO_LANGUAGE=a` y `TUTOR_KOKORO_VOICE=af_heart`. El backend genera un WAV PCM de 24 kHz en memoria, no lo persiste y conserva el modelo cargado mientras vive el proceso. La imagen instala `espeak-ng` y PyTorch 2.6 CPU, requisito de la versión actual de Kokoro; la primera síntesis puede tardar mientras se descarga el modelo desde Hugging Face. Esta alternativa no requiere cuenta, tarjeta, API key ni cuota externa.
+
+Gemini TTS se conserva como proveedor alternativo: configure `TUTOR_TTS_PROVIDER=gemini`, `TUTOR_GEMINI_TTS_MODEL=gemini-3.8-flash-tts` y, opcionalmente, `TUTOR_GEMINI_TTS_VOICE=Kore`. El backend llama a `POST /v1beta/interactions` con `response_format=audio`, convierte el audio completado (normalmente WAV) a base64 y nunca lo persiste. Si el modelo no está configurado o el proveedor falla, la respuesta devuelve `audio: null` y `tutor_text` sigue siendo el fallback seguro.
 
 ## Práctica de entrevistas técnicas
 
