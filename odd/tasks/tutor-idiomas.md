@@ -22,9 +22,9 @@ Este documento organiza la ejecución ODD y conserva la trazabilidad de tareas, 
 - **T3 — S2,S3,S7 — route: Gemini y conversación — commit: pendiente** — Integrar gateway Gemini, prompts, reintentos y endpoint de mensajes con tests aislados.
 - **T4 — S1,S7 — route: práctica — commit: pendiente** — Implementar correcciones, ejercicios y evaluación.
 - **T5 — S4,S5,S7 — route: web — commit: pendiente** — Construir cliente Astro/TypeScript y flujo principal.
-- **T6 — S4,S5,S7 — route: mobile — commit: pendiente** — Construir cliente Flutter y flujo principal.
-- **T7 — S1,S3,S7 — route: calidad — commit: pendiente** — Agregar progreso, observabilidad, límites y verificación de contratos.
-- **T8 — S1,S5,S7 — route: entrevista — commit: pendiente** — Agregar escenarios de práctica técnica, checklist de revisión y hardening.
+- **T6 — S4,S5,S7 — route: mobile — commit: pendiente** — Construir cliente Flutter y flujo principal; entregar junto con T7 y T8 en una única PR solicitada por el usuario.
+- **T7 — S1,S3,S7 — route: calidad — commit: pendiente** — Agregar progreso, observabilidad, límites y verificación de contratos; entregar junto con T6 y T8 en una única PR solicitada por el usuario.
+- **T8 — S1,S5,S7 — route: entrevista — commit: pendiente** — Agregar escenarios de práctica técnica, checklist de revisión y hardening final; entregar junto con T6 y T7 en una única PR solicitada por el usuario.
 
 ## Log
 
@@ -32,3 +32,4 @@ Este documento organiza la ejecución ODD y conserva la trazabilidad de tareas, 
 - **L2 — 2026-02-21:** Se creó `spec.md` con alcance, arquitectura, contrato inicial, slices 0–8, criterios de calidad y riesgos. Se propuso monolito modular con Clean/Hexagonal Architecture.
 - **L3 — 2026-02-21:** Se agregó el requisito de ejecutar todo mediante contenedores y elegir puertos publicados dinámicamente en cada arranque, incluyendo la actualización de T0 y T1.
 - **L4 — 2026-02-21:** Después de la revisión humana se aprobó el spec y se eliminaron nombres de compañías, rutas locales y demás información sensible.
+- **L5 — 2026-12-06:** El usuario indicó: "ya listo ya hice merge de la PR. ahora vamos con dos cosas primero cierra la issue del slice 0 que ya se lo hizo y segundo realiza los tres ultimos slices y creas una nueva PR, ya sabes estamos un nuevo día, usa todo la fecha de hoy 06 de diciembre". Se cerró la issue #1 y se preparó una rama desde `main` para implementar T6, T7 y T8 conjuntamente; la entrega se hará en una única PR, usando `20261206` en los commits.
