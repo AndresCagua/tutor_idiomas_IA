@@ -102,6 +102,26 @@ class Exercise {
   final String explanation;
 }
 
+class VoiceTurn {
+  const VoiceTurn(
+      {required this.transcript,
+      required this.fluencyFeedback,
+      required this.tutorText,
+      this.audioBase64,
+      this.audioContentType});
+  factory VoiceTurn.fromJson(Map<String, dynamic> json) => VoiceTurn(
+      transcript: json['transcript'] as String,
+      fluencyFeedback: json['fluency_feedback'] as String,
+      tutorText: json['tutor_text'] as String,
+      audioBase64: json['audio'] as String?,
+      audioContentType: json['content_type'] as String?);
+  final String transcript;
+  final String fluencyFeedback;
+  final String tutorText;
+  final String? audioBase64;
+  final String? audioContentType;
+}
+
 class Evaluation {
   const Evaluation(
       {required this.isCorrect, required this.feedback, this.correctedAnswer});

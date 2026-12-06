@@ -19,6 +19,12 @@ La API FastAPI expone documentación OpenAPI en `/docs` y `/openapi.json`. Los e
 
 En este MVP no se persisten cierres explícitos de sesión, correcciones de mensajes ni vocabulario nuevo; por eso esas métricas se expresan conservadoramente como `0`. Una sesión con al menos un mensaje del estudiante cuenta como completada.
 
+## Turnos hablados push-to-talk
+
+`POST /api/v1/sessions/{session_id}/voice-turns` recibe `multipart/form-data` con el campo `audio` y un `language` opcional. Acepta `audio/webm`, `audio/ogg`, `audio/wav` y `audio/m4a`, con un máximo de 10 MiB; el cliente debe limitar la grabación a 60 segundos. Gemini analiza transcripción y fluidez mediante un gateway, sin evaluación fonética detallada. Se guardan únicamente el transcript y el feedback como mensajes de texto: nunca se persisten bytes de audio.
+
+La síntesis usa un puerto separado. Sin proveedor TTS configurado, la respuesta devuelve `audio: null` y `tutor_text` sigue siendo el fallback seguro.
+
 ## Práctica de entrevistas técnicas
 
 `POST /api/v1/interviews/scenarios` genera un escenario autenticado con `role` y `level`. La respuesta contiene una consigna explícita y un `checklist` acotado (hasta 8 criterios). `POST /api/v1/interviews/scenarios/{id}/answers` evalúa una respuesta de hasta 4.000 caracteres y devuelve un puntaje de 0 a 100, feedback y un resultado booleano por criterio. Los escenarios y evaluaciones quedan aislados por usuario; una evaluación repetida devuelve el resultado guardado y no vuelve a consumir Gemini.

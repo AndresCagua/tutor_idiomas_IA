@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, createApi } from '../src/lib/api';
+import { createApi } from '../src/lib/api';
 
 describe('cliente HTTP tipado', () => {
   it('verifica la instancia antes de enviar token, normaliza la URL y decodifica sesiones', async () => {
@@ -45,6 +45,31 @@ describe('cliente HTTP tipado', () => {
     expect(fetchMock.mock.calls[2][1]).toEqual(expect.objectContaining({
       headers: { Accept: 'application/json' },
     }));
+    vi.restoreAllMocks();
+  });
+
+  it('envía turnos de voz como multipart con el bearer y conserva la respuesta de audio', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'ok' }), {
+        status: 200,
+        headers: { 'X-Backend-Instance': 'run-1' },
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        transcript: 'I enjoy speaking.',
+        fluency_feedback: 'Buen ritmo.',
+        tutor_text: 'Great job.',
+        audio: 'YXVkaW8=',
+        audio_content_type: 'audio/mpeg',
+      }), { status: 200 }));
+    const api = createApi({ baseUrl: 'http://api.test', token: 'local-token' });
+    const result = await api.sendVoiceTurn('session-1', new Blob(['audio'], { type: 'audio/webm' }), 'en');
+
+    expect(result.audio_content_type).toBe('audio/mpeg');
+    const request = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(request.headers).toEqual({ Accept: 'application/json', Authorization: 'Bearer local-token' });
+    expect(request.body).toBeInstanceOf(FormData);
+    expect(fetchMock.mock.calls[1][0]).toBe('http://api.test/api/v1/sessions/session-1/voice-turns?language=en');
+    expect((request.body as FormData).get('audio')).toBeInstanceOf(File);
     vi.restoreAllMocks();
   });
 

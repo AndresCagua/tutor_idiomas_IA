@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
+import 'core/audio_service.dart';
 import 'core/config.dart';
 import 'core/models.dart';
 
@@ -255,10 +258,19 @@ class _ConversationPageState extends State<ConversationPage> {
   late Session session;
   final input = TextEditingController();
   bool sending = false;
+  late final VoiceAudioService audioService;
   @override
   void initState() {
     super.initState();
     session = widget.session;
+    audioService = createVoiceAudioService();
+  }
+
+  @override
+  void dispose() {
+    audioService.dispose();
+    input.dispose();
+    super.dispose();
   }
 
   Future<void> _send() async {
@@ -360,6 +372,10 @@ class _ConversationPageState extends State<ConversationPage> {
                                   padding: const EdgeInsets.all(12),
                                   child: Text(message.content)))))
                       .toList())),
+          VoiceTurnPanel(
+              api: widget.api,
+              sessionId: session.id,
+              audioService: audioService),
           Padding(
               padding: const EdgeInsets.all(8),
               child: Row(children: [
@@ -378,6 +394,90 @@ class _ConversationPageState extends State<ConversationPage> {
               ]))
         ]),
       );
+}
+
+class VoiceTurnPanel extends StatefulWidget {
+  const VoiceTurnPanel(
+      {super.key,
+      required this.api,
+      required this.sessionId,
+      required this.audioService});
+  final ApiClient api;
+  final String sessionId;
+  final VoiceAudioService audioService;
+  @override
+  State<VoiceTurnPanel> createState() => _VoiceTurnPanelState();
+}
+
+class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
+  bool recording = false;
+  bool sending = false;
+  VoiceTurn? result;
+
+  Future<void> _start() async {
+    if (recording || sending) return;
+    try {
+      await widget.audioService.requestPermission();
+      await widget.audioService.startRecording();
+      if (mounted) setState(() => recording = true);
+    } catch (error) {
+      if (mounted) _showError(error);
+    }
+  }
+
+  Future<void> _stop() async {
+    if (!recording) return;
+    setState(() {
+      recording = false;
+      sending = true;
+    });
+    try {
+      final audio = await widget.audioService.stopRecording();
+      final voice = await widget.api.uploadVoiceTurn(widget.sessionId,
+          audio: audio, filename: 'voice-turn.m4a', contentType: 'audio/m4a');
+      if (!mounted) return;
+      setState(() {
+        result = voice;
+        sending = false;
+      });
+      if (voice.audioBase64 != null && voice.audioContentType != null) {
+        await widget.audioService.play(
+            audio: base64Decode(voice.audioBase64!),
+            contentType: voice.audioContentType!);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => sending = false);
+        _showError(error);
+      }
+    }
+  }
+
+  void _showError(Object error) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(error.toString())));
+
+  @override
+  Widget build(BuildContext context) => Card(
+      margin: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Padding(
+          padding: const EdgeInsets.all(8),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            GestureDetector(
+                onLongPressStart: (_) => _start(),
+                onLongPressEnd: (_) => _stop(),
+                child: FilledButton.icon(
+                    onPressed: sending ? null : _start,
+                    icon: Icon(recording ? Icons.mic : Icons.mic_none),
+                    label: Text(recording
+                        ? 'Suelta para enviar'
+                        : 'Mantén para hablar'))),
+            if (result != null) ...[
+              Text('Transcripción: ${result!.transcript}'),
+              Text('Fluidez: ${result!.fluencyFeedback}'),
+              Text('Tutor: ${result!.tutorText}'),
+            ],
+          ])));
 }
 
 class ExercisePage extends StatefulWidget {

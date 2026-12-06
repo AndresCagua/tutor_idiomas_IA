@@ -1,10 +1,13 @@
 """Gateway HTTP asíncrono para Gemini."""
 
 import asyncio
+import base64
+import json
 from typing import Any
 
 import httpx
 
+from tutor.application.speech_ports import SpeechAnalysis
 from tutor.config.settings import Settings
 
 _TRANSIENT_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -16,7 +19,39 @@ class GeminiGateway:
         self._client = client or httpx.AsyncClient(timeout=settings.gemini_timeout_seconds)
         self._owns_client = client is None
 
+    async def analyze(
+        self, audio: bytes, content_type: str, language: str | None
+    ) -> SpeechAnalysis:
+        prompt = (
+            "Transcribe this learner audio and assess fluency. Return only valid JSON with "
+            'keys "transcript" and "fluency_feedback". Do not claim phonetic detail. '
+            f"Language hint: {language or 'infer the language'}."
+        )
+        data = await self._generate(
+            [
+                {"text": prompt},
+                {
+                    "inline_data": {
+                        "mime_type": content_type,
+                        "data": base64.b64encode(audio).decode(),
+                    }
+                },
+            ]
+        )
+        try:
+            parsed = json.loads(data)
+            transcript = parsed["transcript"]
+            feedback = parsed["fluency_feedback"]
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            raise RuntimeError("Gemini devolvió un análisis inválido.") from exc
+        if not isinstance(transcript, str) or not isinstance(feedback, str):
+            raise RuntimeError("Gemini devolvió un análisis inválido.")
+        return SpeechAnalysis(transcript=transcript.strip(), fluency_feedback=feedback.strip())
+
     async def generate_reply(self, prompt: str) -> str:
+        return await self._generate([{"text": prompt}])
+
+    async def _generate(self, parts: list[dict[str, Any]]) -> str:
         if not self._settings.gemini_api_key:
             raise RuntimeError("La integración con Gemini no está configurada.")
 
@@ -24,7 +59,7 @@ class GeminiGateway:
             f"{self._settings.gemini_base_url.rstrip('/')}/v1beta/models/"
             f"{self._settings.gemini_model}:generateContent"
         )
-        payload = {"contents": [{"parts": [{"text": prompt}]}]}
+        payload = {"contents": [{"parts": parts}]}
         attempts = max(1, self._settings.gemini_max_retries + 1)
         for attempt in range(attempts):
             try:

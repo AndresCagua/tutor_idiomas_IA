@@ -19,6 +19,15 @@ abstract interface class HttpTransport {
       String? body});
 }
 
+abstract interface class MultipartHttpTransport {
+  Future<HttpResponse> sendMultipart(Uri uri,
+      {required Map<String, String> headers,
+      required List<int> audio,
+      required String filename,
+      required String contentType,
+      String? language});
+}
+
 class HttpResponse {
   const HttpResponse(this.statusCode, this.body, this.headers);
   final int statusCode;
@@ -26,7 +35,7 @@ class HttpResponse {
   final Map<String, String> headers;
 }
 
-class IoHttpTransport implements HttpTransport {
+class IoHttpTransport implements HttpTransport, MultipartHttpTransport {
   IoHttpTransport({this.timeout = const Duration(seconds: 15)});
   final Duration timeout;
 
@@ -46,11 +55,49 @@ class IoHttpTransport implements HttpTransport {
     }
   }
 
+  @override
+  Future<HttpResponse> sendMultipart(Uri uri,
+      {required Map<String, String> headers,
+      required List<int> audio,
+      required String filename,
+      required String contentType,
+      String? language}) async {
+    final boundary = 'tutor-${DateTime.now().microsecondsSinceEpoch}';
+    final requestHeaders = <String, String>{
+      ...headers,
+      'Content-Type': 'multipart/form-data; boundary=$boundary',
+    };
+    final body = <int>[];
+    void write(String value) => body.addAll(utf8.encode(value));
+    if (language != null) {
+      write(
+          '--$boundary\\r\\nContent-Disposition: form-data; name="language"\\r\\n\\r\\n$language\\r\\n');
+    }
+    write(
+        '--$boundary\\r\\nContent-Disposition: form-data; name="audio"; filename="$filename"\\r\\nContent-Type: $contentType\\r\\n\\r\\n');
+    body.addAll(audio);
+    write('\\r\\n--$boundary--\\r\\n');
+    final client = HttpClient();
+    try {
+      return await _sendBytes(client, uri, 'POST', requestHeaders, body)
+          .timeout(timeout);
+    } on TimeoutException {
+      throw const ApiException(408, 'El backend tardó demasiado en responder.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<HttpResponse> _send(HttpClient client, Uri uri, String method,
-      Map<String, String> headers, String? body) async {
+          Map<String, String> headers, String? body) =>
+      _sendBytes(client, uri, method, headers,
+          body == null ? null : utf8.encode(body));
+
+  Future<HttpResponse> _sendBytes(HttpClient client, Uri uri, String method,
+      Map<String, String> headers, List<int>? body) async {
     final request = await client.openUrl(method, uri);
     headers.forEach(request.headers.set);
-    if (body != null) request.write(body);
+    if (body != null) request.add(body);
     final response = await request.close();
     final responseHeaders = <String, String>{};
     response.headers
@@ -170,4 +217,49 @@ class ApiClient {
   Future<Evaluation> evaluateExercise(String id, String answer) => _request(
       '/api/v1/exercises/$id/answers', (json) => Evaluation.fromJson(json),
       method: 'POST', body: {'answer': answer});
+
+  Future<VoiceTurn> uploadVoiceTurn(String id,
+      {required List<int> audio,
+      required String filename,
+      required String contentType,
+      String? language}) async {
+    final transport = _transport;
+    if (transport is! MultipartHttpTransport) {
+      throw const ApiException(
+          501, 'El transporte configurado no admite audio multipart.');
+    }
+    final health = await _send(Uri.parse('$_baseUrl/health'),
+        method: 'GET', headers: {'Accept': 'application/json'});
+    final instance = health.headers.entries
+        .firstWhere((entry) => entry.key.toLowerCase() == 'x-backend-instance',
+            orElse: () => const MapEntry('', ''))
+        .value;
+    if (health.statusCode < 200 ||
+        health.statusCode >= 300 ||
+        instance.isEmpty) {
+      throw const ApiException(
+          503, 'No se pudo verificar la instancia del backend.');
+    }
+    if (_backendInstance != null && _backendInstance != instance) {
+      throw const ApiException(503,
+          'La instancia del backend cambió; se rechazó la solicitud por seguridad.');
+    }
+    _backendInstance = instance;
+    final response = await (transport as MultipartHttpTransport)
+        .sendMultipart(Uri.parse('$_baseUrl/api/v1/sessions/$id/voice-turns'),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+              'X-Backend-Instance': instance,
+            },
+            audio: audio,
+            filename: filename,
+            contentType: contentType,
+            language: language);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(response.statusCode, 'No se pudo enviar el audio.');
+    }
+    return VoiceTurn.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>);
+  }
 }

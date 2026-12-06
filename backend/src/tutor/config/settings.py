@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.1-flash-lite"
     gemini_timeout_seconds: float = 10.0
     gemini_max_retries: int = 1
+    speech_max_seconds: int = 60
+    speech_max_bytes: int = 10 * 1024 * 1024
+    tts_provider: str = ""
     access_tokens: str = ""
     frontend_origins: str = "http://localhost:4321"
     instance_id: str = Field(default_factory=lambda: uuid4().hex)

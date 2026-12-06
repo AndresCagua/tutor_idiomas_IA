@@ -29,7 +29,18 @@ El contenedor ejecuta análisis estático y pruebas. El empaquetado final para A
 ## Flujo incluido
 
 - Lista y creación de sesiones por objetivo y nivel.
-- Detalle de sesión y conversación escrita.
+- Detalle de sesión y conversación escrita (fallback).
+- Adaptador y UI push-to-talk preparados para turnos de voz: el contrato usa
+  `multipart/form-data` en `/api/v1/sessions/{session_id}/voice-turns` y muestra
+  transcripción, feedback de fluidez y audio TTS cuando existe.
+
+### Estado de voz móvil
+
+La app usa `record` para capturar turnos push-to-talk en M4A y `audioplayers`
+para reproducir el audio TTS devuelto. Solicita el permiso del micrófono en
+runtime y mantiene la implementación detrás de `VoiceAudioService`; la ruta
+escrita permanece disponible como fallback. La variante web/test conserva un
+adaptador sin acceso nativo.
 - Corrección del último mensaje.
 - Generación y evaluación de ejercicios de vocabulario y gramática.
 - Estados de carga, vacío y error, con navegación entre sesiones, conversación y práctica.
