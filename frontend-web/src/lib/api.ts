@@ -32,7 +32,24 @@ export class ApiError extends Error {
 }
 
 export function createApi(config: ApiConfig) {
+  let backendInstanceId: string | undefined;
+
+  const verifyBackendInstance = async (): Promise<void> => {
+    const response = await fetch(`${config.baseUrl.replace(/\/$/, '')}/health`, {
+      headers: { Accept: 'application/json' },
+    });
+    const currentInstanceId = response.headers.get('X-Backend-Instance');
+    if (!response.ok || !currentInstanceId) {
+      throw new ApiError(response.status || 503, 'No se pudo verificar la instancia del backend.');
+    }
+    if (backendInstanceId && backendInstanceId !== currentInstanceId) {
+      throw new ApiError(503, 'La instancia del backend cambió; se rechazó la solicitud por seguridad.');
+    }
+    backendInstanceId = currentInstanceId;
+  };
+
   const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+    await verifyBackendInstance();
     const response = await fetch(`${config.baseUrl.replace(/\/$/, '')}${path}`, {
       ...init,
       headers: {

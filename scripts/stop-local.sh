@@ -36,8 +36,6 @@ saved_context="$(read_runtime_value DOCKER_CONTEXT_NAME)"
 saved_endpoint="$(read_runtime_value DOCKER_ENDPOINT)"
 current_context="$(docker context show)"
 current_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_context")"
-export FRONTEND_HOST_PORT="${FRONTEND_HOST_PORT:-0}"
-
 if [ -z "$compose_project_name" ]; then
   echo "${RUNTIME_ENV_FILE} no contiene el proyecto Compose; no se elimina para permitir recuperación manual." >&2
   exit 1
@@ -46,7 +44,9 @@ fi
 # Los archivos legacy no registraban el daemon; solo se limpian contra el contexto actual.
 if [ -z "$saved_context" ] || [ -z "$saved_endpoint" ]; then
   echo "Runtime legacy detectado; se usará únicamente el contexto Docker actual (${current_context})." >&2
+  legacy_frontend_port="$(read_runtime_value FRONTEND_HOST_PORT)"
   if env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+      FRONTEND_HOST_PORT="${legacy_frontend_port:-0}" \
       docker --context "$current_context" compose -p "$compose_project_name" --env-file "$RUNTIME_ENV_FILE" down --remove-orphans; then
     rm -f "$RUNTIME_ENV_FILE"
   else
@@ -62,7 +62,7 @@ if [ "$saved_context" != "$current_context" ] || [ "$saved_endpoint" != "$curren
   exit 1
 fi
 
-if env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+if env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u FRONTEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
     docker --context "$saved_context" compose -p "$compose_project_name" --env-file "$RUNTIME_ENV_FILE" down --remove-orphans; then
   rm -f "$RUNTIME_ENV_FILE"
 else

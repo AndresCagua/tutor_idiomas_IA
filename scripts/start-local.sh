@@ -54,11 +54,15 @@ fi
 current_docker_context="$(docker context show)"
 current_docker_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_docker_context")"
 docker_compose() {
-  env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
-    docker --context "$current_docker_context" compose "$@"
+  if [ -n "${FRONTEND_HOST_PORT:-}" ]; then
+    env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+      FRONTEND_HOST_PORT="$FRONTEND_HOST_PORT" \
+      docker --context "$current_docker_context" compose "$@"
+  else
+    env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u FRONTEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+      docker --context "$current_docker_context" compose "$@"
+  fi
 }
-export FRONTEND_HOST_PORT="${FRONTEND_HOST_PORT:-0}"
-
 if [ -f "$RUNTIME_ENV_FILE" ]; then
   existing_project="$(read_runtime_value COMPOSE_PROJECT_NAME)"
   existing_context="$(read_runtime_value DOCKER_CONTEXT_NAME)"
@@ -72,7 +76,8 @@ if [ -f "$RUNTIME_ENV_FILE" ]; then
     echo "Contexto guardado: ${existing_context}; contexto actual: ${current_docker_context}." >&2
     exit 1
   fi
-  if ! docker_compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down --remove-orphans; then
+  existing_frontend_port="$(read_runtime_value FRONTEND_HOST_PORT)"
+  if ! FRONTEND_HOST_PORT="${existing_frontend_port:-0}" docker_compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down --remove-orphans; then
     echo "No se pudo detener el proyecto anterior; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2
     exit 1
   fi

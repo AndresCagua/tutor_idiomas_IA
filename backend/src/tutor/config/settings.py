@@ -1,6 +1,7 @@
 from functools import lru_cache
+from uuid import uuid4
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     gemini_max_retries: int = 1
     access_tokens: str = ""
     frontend_origins: str = "http://localhost:4321"
+    instance_id: str = Field(default_factory=lambda: uuid4().hex)
 
     @field_validator("gemini_base_url")
     @classmethod
