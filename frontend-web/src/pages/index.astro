@@ -96,6 +96,7 @@ import '../styles/global.css';
         const voiceButton = document.querySelector('#voice-button') as HTMLButtonElement;
         const voiceStatus = document.querySelector('#voice-status') as HTMLElement;
         const voiceResult = document.querySelector('#voice-result') as HTMLElement;
+        let voicePlayback: HTMLAudioElement | null = null;
         let recorder: MediaRecorder | null = null;
         let chunks: Blob[] = [];
         let recording = false;
@@ -106,10 +107,30 @@ import '../styles/global.css';
           voiceStatus.textContent = message;
           voiceStatus.classList.toggle('error', error);
         };
-        const showVoiceResult = (transcript: string, feedback: string, tutorText: string, exercise?: { objective: string; expected_text: string; next_step: string } | null) => {
+        const showVoiceResult = (transcript: string, feedback: string, tutorText: string, exercise?: { objective: string; expected_text: string; next_step: string } | null, audioSource?: string | null) => {
           voiceResult.hidden = false;
           const exerciseHtml = exercise ? `<p><strong>Ejercicio oral</strong><br />${escapeHtml(exercise.objective)}<br /><em>${escapeHtml(exercise.expected_text)}</em><br /><span>${escapeHtml(exercise.next_step)}</span></p>` : '';
-          voiceResult.innerHTML = `${exerciseHtml}<p><strong>Transcripción</strong><br />${escapeHtml(transcript)}</p><p><strong>Feedback</strong><br />${escapeHtml(feedback)}</p><p><strong>Tutor</strong><br />${escapeHtml(tutorText)}</p>`;
+          const audioHtml = audioSource ? '<button id="replay-voice-feedback" class="secondary" type="button">🔊 Reproducir feedback hablado</button>' : '';
+          voiceResult.innerHTML = `${exerciseHtml}<p><strong>Transcripción</strong><br />${escapeHtml(transcript)}</p><p><strong>Feedback</strong><br />${escapeHtml(feedback)}</p><p><strong>Tutor</strong><br />${escapeHtml(tutorText)}</p>${audioHtml}`;
+          if (audioSource) {
+            voicePlayback = new Audio(audioSource);
+            document.querySelector('#replay-voice-feedback')?.addEventListener('click', () => {
+              void playVoiceFeedback();
+            });
+          } else {
+            voicePlayback = null;
+          }
+        };
+        const playVoiceFeedback = async () => {
+          if (!voicePlayback) return false;
+          try {
+            await voicePlayback.play();
+            setVoiceStatus('Reproduciendo el feedback hablado.');
+            return true;
+          } catch {
+            setVoiceStatus('El audio está disponible. Pulsa «Reproducir feedback hablado» para escucharlo.', true);
+            return false;
+          }
         };
         const stopRecording = () => {
           if (recorder && recorder.state === 'recording') recorder.stop();
@@ -141,16 +162,13 @@ import '../styles/global.css';
               setVoiceStatus('Analizando tu voz…');
               try {
                 const result = await api.sendVoiceTurn(current.id, new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' }), 'en');
-                showVoiceResult(result.transcript, result.fluency_feedback, result.tutor_text, result.exercise);
-                if (result.audio) {
-                  try {
-                    const source = result.audio.startsWith('data:') ? result.audio : `data:${result.audio_content_type || 'audio/mpeg'};base64,${result.audio}`;
-                    await new Audio(source).play();
-                    setVoiceStatus('Turno completado; reproduciendo la respuesta.');
-                  } catch {
-                    setVoiceStatus('Turno completado. El audio está disponible, pero el navegador bloqueó su reproducción automática.');
-                  }
-                } else setVoiceStatus('Turno completado. Puedes continuar por voz o texto.');
+                const source = result.audio ? (result.audio.startsWith('data:') ? result.audio : `data:${result.audio_content_type || 'audio/mpeg'};base64,${result.audio}`) : null;
+                showVoiceResult(result.transcript, result.fluency_feedback, result.tutor_text, result.exercise, source);
+                if (source && await playVoiceFeedback()) {
+                  setVoiceStatus('Turno completado; reproduciendo el feedback hablado.');
+                } else if (!source) {
+                  setVoiceStatus('Turno completado. Puedes continuar por voz o texto.');
+                }
               } catch (error) {
                 setVoiceStatus(error instanceof Error ? error.message : 'No se pudo procesar el audio.', true);
               } finally {

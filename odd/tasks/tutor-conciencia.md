@@ -47,3 +47,6 @@ La implementación agregó generación contextual, evaluación posterior contra 
 
 ### L4
 El proveedor devolvió el JSON del ejercicio dentro de un bloque Markdown `json`, aunque el prompt solicitaba JSON directo. Se agregó extracción tolerante en `backend/src/tutor/application/oral_exercise.py`, con pruebas unitarias para JSON directo, bloque cercado y texto inválido. El entorno reconstruido volvió a responder el ejercicio real correctamente; dos turnos consecutivos conservaron feedback y siguiente paso, y la persistencia SQLite registró un intento textual sin audio.
+
+### L5
+El usuario indicó: "pero no me habla como antes, si que me de el feedback hablado es sumamente imporrtante para poder oir donde me equivoque en las pronunciaciones". Se conservó el contrato opcional de audio del backend y se agregó en `frontend-web/src/pages/index.astro` un control explícito para reproducir nuevamente el feedback cuando el navegador bloquee la reproducción automática. El audio se conserva solo en memoria del navegador; no se persiste.
