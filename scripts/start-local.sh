@@ -54,10 +54,15 @@ fi
 current_docker_context="$(docker context show)"
 current_docker_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_docker_context")"
 docker_compose() {
-  env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
-    docker --context "$current_docker_context" compose "$@"
+  if [ -n "${FRONTEND_HOST_PORT:-}" ]; then
+    env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+      FRONTEND_HOST_PORT="$FRONTEND_HOST_PORT" \
+      docker --context "$current_docker_context" compose "$@"
+  else
+    env -u DOCKER_HOST -u DOCKER_CONTEXT -u BACKEND_HOST_PORT -u FRONTEND_HOST_PORT -u COMPOSE_PROJECT_NAME \
+      docker --context "$current_docker_context" compose "$@"
+  fi
 }
-
 if [ -f "$RUNTIME_ENV_FILE" ]; then
   existing_project="$(read_runtime_value COMPOSE_PROJECT_NAME)"
   existing_context="$(read_runtime_value DOCKER_CONTEXT_NAME)"
@@ -71,7 +76,8 @@ if [ -f "$RUNTIME_ENV_FILE" ]; then
     echo "Contexto guardado: ${existing_context}; contexto actual: ${current_docker_context}." >&2
     exit 1
   fi
-  if ! docker_compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down; then
+  existing_frontend_port="$(read_runtime_value FRONTEND_HOST_PORT)"
+  if ! FRONTEND_HOST_PORT="${existing_frontend_port:-0}" docker_compose -p "$existing_project" --env-file "$RUNTIME_ENV_FILE" down --remove-orphans; then
     echo "No se pudo detener el proyecto anterior; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2
     exit 1
   fi
@@ -111,18 +117,19 @@ print(f"{slug}_{suffix}")
 PY
 )"
 BACKEND_HOST_PORT="$(find_free_port "${BACKEND_PORT_START:-18000}")"
+FRONTEND_HOST_PORT="$(find_free_port "$((BACKEND_HOST_PORT + 1))")"
 COMPOSE_PROJECT_NAME="$default_project_name"
 : > "$RUNTIME_ENV_FILE"
 chmod 600 "$RUNTIME_ENV_FILE"
-printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\nTUTOR_ACCESS_TOKENS=%s\n' \
-  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" >> "$RUNTIME_ENV_FILE"
+printf 'BACKEND_HOST_PORT=%s\nFRONTEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\nTUTOR_ACCESS_TOKENS=%s\n' \
+  "$BACKEND_HOST_PORT" "$FRONTEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" >> "$RUNTIME_ENV_FILE"
 
 compose() {
   docker_compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"
 }
 
 cleanup_after_failure() {
-  if compose down; then
+  if compose down --remove-orphans; then
     rm -f "$RUNTIME_ENV_FILE"
   else
     echo "No se pudo limpiar Compose; se conserva ${RUNTIME_ENV_FILE} para reintentar." >&2
@@ -137,8 +144,9 @@ if ! compose up -d --build; then
 fi
 
 published_mapping="$(compose port backend 8000 2>/dev/null || true)"
-if [ "$published_mapping" != "127.0.0.1:${BACKEND_HOST_PORT}" ]; then
-  echo "La publicación real (${published_mapping:-sin publicación}) no coincide con el puerto esperado." >&2
+frontend_mapping="$(compose port frontend 80 2>/dev/null || true)"
+if [ "$published_mapping" != "127.0.0.1:${BACKEND_HOST_PORT}" ] || [ "$frontend_mapping" != "127.0.0.1:${FRONTEND_HOST_PORT}" ]; then
+  echo "Las publicaciones reales no coinciden con los puertos esperados." >&2
   cleanup_after_failure
   exit 1
 fi
@@ -146,9 +154,10 @@ fi
 health_url="http://127.0.0.1:${BACKEND_HOST_PORT}/health"
 for attempt in {1..30}; do
   if curl --connect-timeout 1 --max-time 2 --fail --silent "$health_url" >/dev/null; then
-    echo "Backend: http://127.0.0.1:${BACKEND_HOST_PORT}"
-    echo "Health:  ${health_url}"
-    echo "Docs:    http://127.0.0.1:${BACKEND_HOST_PORT}/docs"
+    echo "Backend:  http://127.0.0.1:${BACKEND_HOST_PORT}"
+    echo "Frontend: http://127.0.0.1:${FRONTEND_HOST_PORT}"
+    echo "Health:   ${health_url}"
+    echo "Docs:     http://127.0.0.1:${BACKEND_HOST_PORT}/docs"
     exit 0
   fi
   sleep 1

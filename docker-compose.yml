@@ -9,6 +9,7 @@ services:
       TUTOR_GEMINI_API_KEY: ${TUTOR_GEMINI_API_KEY:-}
       TUTOR_ACCESS_TOKENS: ${TUTOR_ACCESS_TOKENS:?TUTOR_ACCESS_TOKENS debe definir token=usuario}
       TUTOR_DATABASE_URL: ${TUTOR_DATABASE_URL:-sqlite+aiosqlite:///./data/tutor.db}
+      TUTOR_FRONTEND_ORIGINS: http://127.0.0.1:${FRONTEND_HOST_PORT:?FRONTEND_HOST_PORT debe ser asignado por scripts/start-local.sh},http://localhost:4321
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:8000"
     volumes:
@@ -19,6 +20,18 @@ services:
       timeout: 3s
       retries: 10
       start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend-web
+      dockerfile: Dockerfile
+      args:
+        PUBLIC_API_BASE_URL: http://127.0.0.1:${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:?FRONTEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   tutor_database:
