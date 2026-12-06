@@ -1,0 +1,46 @@
+# Feature: conciencia pedagógica del tutor oral
+Implementar el flujo guiado de práctica oral: entender el objetivo del alumno, generar un ejercicio en inglés, conservar el texto esperado y evaluar los intentos posteriores contra ese ejercicio.
+La implementación mantiene Clean/Hexagonal, fallback escrito, privacidad sin audio persistido y commits locales sin push ni PR.
+
+## Specs
+
+### S1 — El tutor debe comprender el objetivo de práctica
+> "Necesito practicar para una entrevista técnica que tengo de desarrollador de software back end utilizando Python Fast API."
+
+El tutor debe interpretar la intención del alumno y responder como tutor, no limitarse a transcribir y corregir pronunciación.
+
+### S2 — El tutor debe generar un ejercicio contextual
+> "queria que el tutor me de un parrafo en ingles en base a lo que le pedí luego yo lo pronunció y alli me indique como me fue y debo mejorar."
+
+Ante una solicitud de práctica, el tutor debe generar un párrafo en inglés relacionado con el objetivo y pedir al alumno que lo pronuncie.
+
+### S3 — El tutor debe evaluar el intento contra el ejercicio
+El siguiente turno de voz debe comparar la respuesta del alumno contra el texto esperado, informar desempeño y señalar mejoras accionables de fluidez, pausas, omisiones, adiciones y términos técnicos, sin prometer evaluación fonética detallada.
+
+### S4 — El tutor debe continuar la práctica
+Después del feedback, el tutor debe indicar un próximo paso pedagógico: repetir con foco, avanzar o responder una pregunta relacionada.
+
+### S5 — El estado del ejercicio debe conservarse sin audio crudo
+El texto del ejercicio, su estado y los intentos/feedback textuales pueden persistirse; el audio crudo y el audio sintetizado no deben persistirse.
+
+## Tasks
+- T1 [S1-S2] Diseñar contrato y estado de ejercicio oral — route: inline — commit: pendiente
+- T2 [S1-S2] Implementar generación contextual del ejercicio — route: inline — commit: pendiente
+- T3 [S3-S4] Implementar evaluación guiada del intento — route: inline — commit: pendiente
+- T4 [S5] Persistir estado textual sin audio y adaptar API/clientes — route: inline — commit: pendiente
+- T5 [S1-S5] Documentar slices y validar flujo end-to-end — route: inline — commit: pendiente
+
+Estado de validación: implementación completada; la prueba real del primer turno respondió con ejercicio, texto esperado y siguiente paso. El segundo turno respondió HTTP 200 en una sesión válida, pero la respuesta HTTP actual no expone la colección de intentos; queda pendiente una verificación pública específica de recuperación de intentos. Hubo además un 503 transitorio del proveedor Gemini durante una corrida consecutiva.
+
+Criterio de persistencia: el agregado y el repositorio guardan únicamente el JSON textual de `oral_exercise`; no se persisten audios.
+
+## Log
+
+### L1
+si papá, De hecho ese es el corazón del proyecto. De igual no te olvides de todo esto nuevo irlo documentando donde corresponda como nuevos slices o como quieras
+
+### L2
+La exploración confirmó que el estado actual solo persiste sesiones y mensajes, y que el análisis de voz únicamente devuelve transcript y feedback genérico. Se decidió agregar un agregado textual `OralExercise` asociado uno-a-uno a la sesión, con `objective`, `expected_text`, `status`, `next_step` y una colección de intentos textuales; el audio crudo y el audio sintetizado permanecen fuera de persistencia. El feedback estructurado detallado queda como texto en esta primera evolución para no inventar requisitos adicionales.
+
+### L3
+La implementación agregó generación contextual, evaluación posterior contra `expected_text`, próximo paso pedagógico, migración JSON, mapeo transaccional, API y clientes web/Flutter. Las pruebas unitarias del flujo de segundo intento pasan; la validación real confirmó el primer turno completo y dejó como pendiente exponer/verificar públicamente los intentos recuperados en la respuesta de sesión.

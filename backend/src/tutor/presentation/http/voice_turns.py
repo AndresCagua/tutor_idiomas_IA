@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tutor.application.speech_ports import SpeechAnalysisGateway, SpeechSynthesisGateway
+from tutor.application.speech_ports import SpeechSynthesisGateway
 from tutor.application.voice_turn_use_cases import ProcessVoiceTurn
 from tutor.config.settings import get_settings
 from tutor.infrastructure.database import get_session as get_database_session
@@ -32,17 +32,25 @@ def _normalize_audio_content_type(content_type: str | None) -> str | None:
     return "audio/m4a" if media_type == "audio/mp4" else media_type
 
 
+class OralExerciseResponse(BaseModel):
+    objective: str
+    expected_text: str
+    next_step: str
+    status: str
+
+
 class VoiceTurnResponse(BaseModel):
     transcript: str
     fluency_feedback: str
     tutor_text: str
     audio: str | None = None
     content_type: str | None = Field(default=None, alias="audio_content_type")
+    exercise: OralExerciseResponse | None = None
 
     model_config = {"populate_by_name": True}
 
 
-async def analysis_gateway() -> AsyncGenerator[SpeechAnalysisGateway, None]:
+async def analysis_gateway() -> AsyncGenerator[GeminiGateway, None]:
     adapter = GeminiGateway(get_settings())
     try:
         yield adapter
@@ -73,7 +81,7 @@ async def voice_turn(
     language: str | None = Query(default=None, min_length=1, max_length=20),
     user: AuthenticatedUser = Depends(current_user),
     database_session: AsyncSession = Depends(get_database_session),
-    analysis: SpeechAnalysisGateway = Depends(analysis_gateway),
+    analysis: GeminiGateway = Depends(analysis_gateway),
     synthesis: SpeechSynthesisGateway = Depends(synthesis_gateway),
 ) -> VoiceTurnResponse:
     content_type = _normalize_audio_content_type(audio.content_type)
@@ -100,7 +108,7 @@ async def voice_turn(
             raise HTTPException(status_code=413, detail="El audio supera el límite de 60 segundos.")
     try:
         result = await ProcessVoiceTurn(
-            SqlAlchemySessionRepository(database_session), analysis, synthesis
+            SqlAlchemySessionRepository(database_session), analysis, synthesis, analysis
         ).execute(session_id, user.user_id, data, content_type, language)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -117,4 +125,14 @@ async def voice_turn(
         tutor_text=result.tutor_text,
         audio=encoded,
         audio_content_type=result_type,
+        exercise=(
+            OralExerciseResponse(
+                objective=result.oral_exercise.objective,
+                expected_text=result.oral_exercise.expected_text,
+                next_step=result.oral_exercise.next_step,
+                status=result.oral_exercise.status.value,
+            )
+            if result.oral_exercise is not None
+            else None
+        ),
     )

@@ -100,6 +100,7 @@ class SqlAlchemySessionRepository:
         model = result.scalar_one_or_none()
         if model is None:
             raise LookupError("La sesión no existe.")
+        model.oral_exercise = to_model(entity).oral_exercise
         known_ids = {message.id for message in model.messages}
         for message in entity.messages:
             if message.id not in known_ids:

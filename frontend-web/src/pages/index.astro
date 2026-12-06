@@ -106,9 +106,10 @@ import '../styles/global.css';
           voiceStatus.textContent = message;
           voiceStatus.classList.toggle('error', error);
         };
-        const showVoiceResult = (transcript: string, feedback: string, tutorText: string) => {
+        const showVoiceResult = (transcript: string, feedback: string, tutorText: string, exercise?: { objective: string; expected_text: string; next_step: string } | null) => {
           voiceResult.hidden = false;
-          voiceResult.innerHTML = `<p><strong>Transcripción</strong><br />${escapeHtml(transcript)}</p><p><strong>Fluidez</strong><br />${escapeHtml(feedback)}</p><p><strong>Tutor</strong><br />${escapeHtml(tutorText)}</p>`;
+          const exerciseHtml = exercise ? `<p><strong>Ejercicio oral</strong><br />${escapeHtml(exercise.objective)}<br /><em>${escapeHtml(exercise.expected_text)}</em><br /><span>${escapeHtml(exercise.next_step)}</span></p>` : '';
+          voiceResult.innerHTML = `${exerciseHtml}<p><strong>Transcripción</strong><br />${escapeHtml(transcript)}</p><p><strong>Feedback</strong><br />${escapeHtml(feedback)}</p><p><strong>Tutor</strong><br />${escapeHtml(tutorText)}</p>`;
         };
         const stopRecording = () => {
           if (recorder && recorder.state === 'recording') recorder.stop();
@@ -140,7 +141,7 @@ import '../styles/global.css';
               setVoiceStatus('Analizando tu voz…');
               try {
                 const result = await api.sendVoiceTurn(current.id, new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' }), 'en');
-                showVoiceResult(result.transcript, result.fluency_feedback, result.tutor_text);
+                showVoiceResult(result.transcript, result.fluency_feedback, result.tutor_text, result.exercise);
                 if (result.audio) {
                   try {
                     const source = result.audio.startsWith('data:') ? result.audio : `data:${result.audio_content_type || 'audio/mpeg'};base64,${result.audio}`;

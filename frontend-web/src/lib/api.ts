@@ -19,12 +19,20 @@ export interface Session extends SessionSummary {
   messages: Message[];
 }
 
+export interface OralExercise {
+  objective: string;
+  expected_text: string;
+  next_step: string;
+  status: string;
+}
+
 export interface VoiceTurnResponse {
   transcript: string;
   fluency_feedback: string;
   tutor_text: string;
   audio?: string | null;
   audio_content_type?: string | null;
+  exercise?: OralExercise | null;
 }
 
 export interface ApiConfig {

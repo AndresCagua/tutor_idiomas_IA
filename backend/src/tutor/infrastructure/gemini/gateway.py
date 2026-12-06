@@ -22,11 +22,36 @@ class GeminiGateway:
     async def analyze(
         self, audio: bytes, content_type: str, language: str | None
     ) -> SpeechAnalysis:
+        return await self._analyze_audio(audio, content_type, language, None)
+
+    async def analyze_guided(
+        self,
+        audio: bytes,
+        content_type: str,
+        language: str | None,
+        expected_text: str,
+    ) -> SpeechAnalysis:
+        return await self._analyze_audio(audio, content_type, language, expected_text)
+
+    async def _analyze_audio(
+        self,
+        audio: bytes,
+        content_type: str,
+        language: str | None,
+        expected_text: str | None,
+    ) -> SpeechAnalysis:
         prompt = (
-            "Transcribe this learner audio and assess fluency. Return only valid JSON with "
-            'keys "transcript" and "fluency_feedback". Do not claim phonetic detail. '
+            "Transcribe this learner audio and assess the speaking attempt. Return only valid JSON "
+            'with keys "transcript", "fluency_feedback", and "next_step". '
+            "Do not claim phonetic detail. "
             f"Language hint: {language or 'infer the language'}."
         )
+        if expected_text:
+            prompt += (
+                " Compare the transcript against the expected exercise. Mention meaningful "
+                "omissions, additions, hesitations, and technical terms to improve, then give a "
+                "concrete next practice step. Expected exercise:\n" + expected_text
+            )
         data = await self._generate(
             [
                 {"text": prompt},
@@ -42,11 +67,20 @@ class GeminiGateway:
             parsed = json.loads(data)
             transcript = parsed["transcript"]
             feedback = parsed["fluency_feedback"]
+            next_step = parsed.get("next_step", "Repeat the exercise focusing on the feedback.")
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             raise RuntimeError("Gemini devolvió un análisis inválido.") from exc
-        if not isinstance(transcript, str) or not isinstance(feedback, str):
+        if (
+            not isinstance(transcript, str)
+            or not isinstance(feedback, str)
+            or not isinstance(next_step, str)
+        ):
             raise RuntimeError("Gemini devolvió un análisis inválido.")
-        return SpeechAnalysis(transcript=transcript.strip(), fluency_feedback=feedback.strip())
+        return SpeechAnalysis(
+            transcript=transcript.strip(),
+            fluency_feedback=feedback.strip(),
+            next_step=next_step.strip(),
+        )
 
     async def generate_reply(self, prompt: str) -> str:
         return await self._generate([{"text": prompt}])

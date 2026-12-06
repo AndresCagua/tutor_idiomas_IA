@@ -8,6 +8,7 @@ from typing import Protocol
 class SpeechAnalysis:
     transcript: str
     fluency_feedback: str
+    next_step: str = ""
 
 
 @dataclass(frozen=True, slots=True)

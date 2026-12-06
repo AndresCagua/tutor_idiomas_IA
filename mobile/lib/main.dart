@@ -473,8 +473,13 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
                         ? 'Suelta para enviar'
                         : 'Mantén para hablar'))),
             if (result != null) ...[
+              if (result!.exercise != null) ...[
+                Text('Ejercicio: ${result!.exercise!.objective}'),
+                Text(result!.exercise!.expectedText),
+                Text('Siguiente paso: ${result!.exercise!.nextStep}'),
+              ],
               Text('Transcripción: ${result!.transcript}'),
-              Text('Fluidez: ${result!.fluencyFeedback}'),
+              Text('Feedback: ${result!.fluencyFeedback}'),
               Text('Tutor: ${result!.tutorText}'),
             ],
           ])));

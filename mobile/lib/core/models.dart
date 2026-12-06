@@ -49,13 +49,32 @@ class SessionSummary {
   final DateTime createdAt;
 }
 
+class OralExercise {
+  const OralExercise(
+      {required this.objective,
+      required this.expectedText,
+      required this.nextStep,
+      required this.status});
+  factory OralExercise.fromJson(Map<String, dynamic> json) => OralExercise(
+        objective: json['objective'] as String,
+        expectedText: json['expected_text'] as String,
+        nextStep: json['next_step'] as String,
+        status: json['status'] as String,
+      );
+  final String objective;
+  final String expectedText;
+  final String nextStep;
+  final String status;
+}
+
 class Session extends SessionSummary {
   const Session(
       {required super.id,
       required super.goal,
       required super.level,
       required super.createdAt,
-      required this.messages});
+      required this.messages,
+      this.oralExercise});
   factory Session.fromJson(Map<String, dynamic> json) => Session(
         id: json['id'] as String,
         goal: goalFromJson(json['goal'] as String),
@@ -64,8 +83,13 @@ class Session extends SessionSummary {
         messages: (json['messages'] as List<dynamic>)
             .map((item) => Message.fromJson(item as Map<String, dynamic>))
             .toList(),
+        oralExercise: json['oral_exercise'] == null
+            ? null
+            : OralExercise.fromJson(
+                json['oral_exercise'] as Map<String, dynamic>),
       );
   final List<Message> messages;
+  final OralExercise? oralExercise;
 }
 
 class Correction {
@@ -108,18 +132,23 @@ class VoiceTurn {
       required this.fluencyFeedback,
       required this.tutorText,
       this.audioBase64,
-      this.audioContentType});
+      this.audioContentType,
+      this.exercise});
   factory VoiceTurn.fromJson(Map<String, dynamic> json) => VoiceTurn(
       transcript: json['transcript'] as String,
       fluencyFeedback: json['fluency_feedback'] as String,
       tutorText: json['tutor_text'] as String,
       audioBase64: json['audio'] as String?,
-      audioContentType: json['content_type'] as String?);
+      audioContentType: json['audio_content_type'] as String?,
+      exercise: json['exercise'] == null
+          ? null
+          : OralExercise.fromJson(json['exercise'] as Map<String, dynamic>));
   final String transcript;
   final String fluencyFeedback;
   final String tutorText;
   final String? audioBase64;
   final String? audioContentType;
+  final OralExercise? exercise;
 }
 
 class Evaluation {

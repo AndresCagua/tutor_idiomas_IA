@@ -31,6 +31,32 @@ class Analysis:
         return SpeechAnalysis("I speak", "Good pace; keep practicing articles.")
 
 
+class Model:
+    async def generate_reply(self, prompt: str) -> str:
+        assert "technical_interview" in prompt
+        return (
+            '{"objective":"backend interview",'
+            '"expected_text":"I design APIs with FastAPI.",'
+            '"next_step":"Read it aloud."}'
+        )
+
+
+class GuidedAnalysis(Analysis):
+    async def analyze_guided(
+        self,
+        audio: bytes,
+        content_type: str,
+        language: str | None,
+        expected_text: str,
+    ) -> SpeechAnalysis:
+        assert expected_text == "I design APIs with FastAPI."
+        return SpeechAnalysis(
+            "I design APIs with FastAPI.",
+            "Good match; keep the technical terms clear.",
+            "Repeat once more, then advance to a related question.",
+        )
+
+
 class NoTts:
     async def synthesize(self, text: str):
         return None
@@ -58,6 +84,41 @@ async def test_voice_turn_persists_text_only_and_uses_text_fallback() -> None:
     assert b"audio" not in b"".join(
         message.content.encode() for message in repository.session.messages
     )
+    assert repository.saved
+
+
+@pytest.mark.asyncio
+async def test_first_voice_turn_generates_contextual_oral_exercise() -> None:
+    repository = Repository()
+    repository.session.goal = PracticeGoal.TECHNICAL_INTERVIEW
+    result = await ProcessVoiceTurn(
+        repository, Analysis(), NoTts(), Model()
+    ).execute(repository.session.id, "user-a", b"audio", "audio/webm", "en")
+
+    assert result.oral_exercise is not None
+    assert result.oral_exercise.expected_text == "I design APIs with FastAPI."
+    assert "Read the following paragraph" in result.tutor_text
+    assert repository.session.oral_exercise is not None
+
+
+@pytest.mark.asyncio
+async def test_second_voice_turn_evaluates_and_persists_guided_attempt() -> None:
+    repository = Repository()
+    repository.session.goal = PracticeGoal.TECHNICAL_INTERVIEW
+    first = await ProcessVoiceTurn(
+        repository, Analysis(), NoTts(), Model()
+    ).execute(repository.session.id, "user-a", b"audio", "audio/webm", "en")
+    repository.session.oral_exercise = first.oral_exercise
+
+    result = await ProcessVoiceTurn(
+        repository, GuidedAnalysis(), NoTts()
+    ).execute(repository.session.id, "user-a", b"audio", "audio/webm", "en")
+
+    assert result.oral_exercise is not None
+    assert len(result.oral_exercise.attempts) == 1
+    assert result.oral_exercise.attempts[0].transcript == "I design APIs with FastAPI."
+    assert "Good match" in result.tutor_text
+    assert "related question" in result.oral_exercise.next_step
     assert repository.saved
 
 
