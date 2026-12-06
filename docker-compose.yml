@@ -6,11 +6,19 @@ services:
     environment:
       TUTOR_ENVIRONMENT: ${TUTOR_ENVIRONMENT:-development}
       TUTOR_LOG_LEVEL: ${TUTOR_LOG_LEVEL:-INFO}
+      TUTOR_GEMINI_API_KEY: ${TUTOR_GEMINI_API_KEY:-}
+      TUTOR_ACCESS_TOKENS: ${TUTOR_ACCESS_TOKENS:?TUTOR_ACCESS_TOKENS debe definir token=usuario}
+      TUTOR_DATABASE_URL: ${TUTOR_DATABASE_URL:-sqlite+aiosqlite:///./data/tutor.db}
     ports:
       - "127.0.0.1:${BACKEND_HOST_PORT:?BACKEND_HOST_PORT debe ser asignado por scripts/start-local.sh}:8000"
+    volumes:
+      - tutor_database:/app/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 5s
       timeout: 3s
       retries: 10
       start_period: 10s
+
+volumes:
+  tutor_database:

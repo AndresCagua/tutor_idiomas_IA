@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +10,20 @@ class Settings(BaseSettings):
     app_name: str = "Tutor de inglés API"
     environment: str = "development"
     log_level: str = "INFO"
+    database_url: str = "sqlite+aiosqlite:///./tutor.db"
+    gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com"
+    gemini_model: str = "gemini-2.0-flash"
+    gemini_timeout_seconds: float = 10.0
+    gemini_max_retries: int = 1
+    access_tokens: str = ""
+
+    @field_validator("gemini_base_url")
+    @classmethod
+    def require_https(cls, value: str) -> str:
+        if not value.lower().startswith("https://"):
+            raise ValueError("gemini_base_url debe usar HTTPS.")
+        return value.rstrip("/")
 
     model_config = SettingsConfigDict(
         env_prefix="TUTOR_",

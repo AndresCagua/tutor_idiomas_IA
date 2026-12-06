@@ -27,6 +27,30 @@ read_runtime_value() {
   awk -F= -v key="$1" '$1 == key { print substr($0, index($0, "=") + 1); exit }' "$RUNTIME_ENV_FILE"
 }
 
+if [ -z "${TUTOR_ACCESS_TOKENS:-}" ]; then
+  echo "TUTOR_ACCESS_TOKENS debe definir al menos un token antes de iniciar." >&2
+  exit 1
+fi
+
+has_valid_access_token=false
+IFS=',' read -r -a configured_tokens <<< "$TUTOR_ACCESS_TOKENS"
+for configured_token in "${configured_tokens[@]}"; do
+  token_value="${configured_token%%=*}"
+  user_value="${configured_token#*=}"
+  token_value="${token_value#"${token_value%%[![:space:]]*}"}"
+  token_value="${token_value%"${token_value##*[![:space:]]}"}"
+  user_value="${user_value#"${user_value%%[![:space:]]*}"}"
+  user_value="${user_value%"${user_value##*[![:space:]]}"}"
+  if [ "$configured_token" != "$token_value" ] && [ -n "$token_value" ] && [ -n "$user_value" ]; then
+    has_valid_access_token=true
+    break
+  fi
+done
+if [ "$has_valid_access_token" != true ]; then
+  echo "TUTOR_ACCESS_TOKENS debe incluir al menos un mapping token=usuario válido." >&2
+  exit 1
+fi
+
 current_docker_context="$(docker context show)"
 current_docker_endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$current_docker_context")"
 docker_compose() {
@@ -88,8 +112,10 @@ PY
 )"
 BACKEND_HOST_PORT="$(find_free_port "${BACKEND_PORT_START:-18000}")"
 COMPOSE_PROJECT_NAME="$default_project_name"
-printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\n' \
-  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" > "$RUNTIME_ENV_FILE"
+: > "$RUNTIME_ENV_FILE"
+chmod 600 "$RUNTIME_ENV_FILE"
+printf 'BACKEND_HOST_PORT=%s\nCOMPOSE_PROJECT_NAME=%s\nDOCKER_CONTEXT_NAME=%s\nDOCKER_ENDPOINT=%s\nTUTOR_ACCESS_TOKENS=%s\n' \
+  "$BACKEND_HOST_PORT" "$COMPOSE_PROJECT_NAME" "$current_docker_context" "$current_docker_endpoint" "$TUTOR_ACCESS_TOKENS" >> "$RUNTIME_ENV_FILE"
 
 compose() {
   docker_compose -p "$COMPOSE_PROJECT_NAME" --env-file "$RUNTIME_ENV_FILE" "$@"
