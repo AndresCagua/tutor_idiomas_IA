@@ -28,7 +28,7 @@ El texto del ejercicio, su estado y los intentos/feedback textuales pueden persi
 - T2 [S1-S2] Implementar generación contextual del ejercicio — route: inline — commit: pendiente
 - T3 [S3-S4] Implementar evaluación guiada del intento — route: inline — commit: pendiente
 - T4 [S5] Persistir estado textual sin audio y adaptar API/clientes — route: inline — commit: pendiente
-- T5 [S1-S5] Documentar slices y validar flujo end-to-end — route: inline — commit: pendiente
+- T5 [S1-S5] Documentar slices y validar flujo end-to-end — route: inline — commit: 78f7940
 
 Estado de validación: implementación completada; la prueba real del primer turno respondió HTTP 200 con ejercicio, texto esperado y siguiente paso. Una segunda prueba real en la misma sesión respondió HTTP 200 con feedback y siguiente paso. La recuperación de sesión respondió HTTP 200 con cuatro mensajes y el resumen del ejercicio. La fila persistida contiene un intento textual y no contiene campos de audio; la respuesta pública continúa exponiendo el resumen del ejercicio, no la colección completa de intentos. Hubo además 503 transitorios del proveedor Gemini durante algunas corridas consecutivas, sin impedir la validación final. La prueba real de Kokoro generó WAV PCM_16 válido a 24 kHz (`audio/wav`, 157244 bytes) y el endpoint de voz devolvió `audio_present=true` y `audio_content_type=audio/wav` usando `TUTOR_TTS_PROVIDER=kokoro`.
 
@@ -56,3 +56,6 @@ El diagnóstico real confirmó que Gemini TTS sí responde con audio WAV dentro 
 
 ### L7
 Se incorporó Kokoro como proveedor local principal de síntesis. La imagen instala `espeak-ng` y PyTorch CPU 2.6, requisito de la versión actual de Kokoro; el adaptador carga el pipeline de forma diferida, genera WAV PCM_16 a 24 kHz en memoria y no persiste audio. La configuración usa `TUTOR_TTS_PROVIDER=kokoro`, `TUTOR_KOKORO_LANGUAGE=a` y `TUTOR_KOKORO_VOICE=af_heart`. Se agregó una prueba unitaria del adaptador y queda pendiente la validación real de síntesis dentro del contenedor después de reconstruir la imagen.
+
+### L8
+La imagen reconstruida con PyTorch 2.6 CPU permitió cargar Kokoro y generar un WAV válido (`audio/wav`, 157244 bytes, mono, PCM_16, 24000 Hz). La prueba real del endpoint autenticado creó una sesión, transcribió el audio generado y devolvió `audio_present=true` y `audio_content_type=audio/wav`. El modelo descargó `en_core_web_sm` durante la primera ejecución; las advertencias de Hugging Face y PyTorch no impidieron el flujo. El work unit quedó en el commit `78f7940`; por superar el tamaño orientativo de 400 líneas acumuladas desde `main`, este commit se considera un límite de slice local y no una propuesta de publicación.
