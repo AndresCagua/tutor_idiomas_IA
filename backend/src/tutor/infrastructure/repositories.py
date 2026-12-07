@@ -100,7 +100,8 @@ class SqlAlchemySessionRepository:
         model = result.scalar_one_or_none()
         if model is None:
             raise LookupError("La sesión no existe.")
-        model.oral_exercise = to_model(entity).oral_exercise
+        # El estado bloqueado es la fuente de verdad: la entidad puede haber sido
+        # cargada antes de otra petición concurrente.
         known_ids = {message.id for message in model.messages}
         for message in entity.messages:
             if message.id not in known_ids:
@@ -112,5 +113,27 @@ class SqlAlchemySessionRepository:
                         created_at=message.created_at,
                     )
                 )
+        incoming_exercise = to_model(entity).oral_exercise
+        if incoming_exercise is not None:
+            current_exercise = model.oral_exercise
+            if current_exercise is None:
+                model.oral_exercise = incoming_exercise
+            else:
+                known_attempts = {
+                    (item["created_at"], item["transcript"])
+                    for item in current_exercise.get("attempts", [])
+                }
+                new_attempts = [
+                    attempt
+                    for attempt in incoming_exercise.get("attempts", [])
+                    if (attempt["created_at"], attempt["transcript"]) not in known_attempts
+                ]
+                if new_attempts:
+                    current_exercise["next_step"] = incoming_exercise["next_step"]
+                    current_exercise["status"] = incoming_exercise["status"]
+                    current_exercise["attempts"] = (
+                        current_exercise.get("attempts", []) + new_attempts
+                    )
         await self._session.commit()
+        await self._session.refresh(model, attribute_names=["messages"])
         return to_domain(model)

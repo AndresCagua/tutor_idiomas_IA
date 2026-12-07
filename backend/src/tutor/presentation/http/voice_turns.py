@@ -32,6 +32,8 @@ def _normalize_audio_content_type(content_type: str | None) -> str | None:
     if not content_type:
         return None
     media_type = content_type.split(";", 1)[0].strip().lower()
+    if not media_type:
+        return None
     return "audio/m4a" if media_type == "audio/mp4" else media_type
 
 
@@ -121,11 +123,13 @@ async def voice_turn(
     )
     if len(data) > settings.speech_max_bytes:
         raise HTTPException(status_code=413, detail="El audio supera el límite de 10 MiB.")
+    if not data:
+        raise HTTPException(status_code=400, detail="El audio no puede estar vacío.")
     if content_type == "audio/wav":
         try:
             with wave.open(BytesIO(data)) as wav:
                 duration = wav.getnframes() / wav.getframerate()
-        except (wave.Error, ZeroDivisionError):
+        except (EOFError, wave.Error, ZeroDivisionError):
             logger.warning("voice_turn.invalid_wav", extra={"session_id": str(session_id)})
             raise HTTPException(status_code=400, detail="El audio WAV no es válido.") from None
         logger.info(

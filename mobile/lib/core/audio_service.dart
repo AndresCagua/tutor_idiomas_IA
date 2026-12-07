@@ -19,6 +19,8 @@ class UnavailableVoiceAudioService implements VoiceAudioService {
   @override
   Future<List<int>> stopRecording() => _unavailable();
   @override
+  Future<void> cancelRecording() => _unavailable();
+  @override
   Future<void> play({required List<int> audio, required String contentType}) =>
       _unavailable();
   @override

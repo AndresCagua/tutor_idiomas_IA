@@ -7,6 +7,24 @@ from tutor.infrastructure.gemini.gateway import GeminiGateway
 
 
 @pytest.mark.asyncio
+async def test_generate_reply_uses_client_default_timeout() -> None:
+    class Client:
+        async def post(self, url, *, headers, json, **kwargs):
+            assert "timeout" not in kwargs
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "Hello!"}]}}]},
+                request=httpx.Request("POST", "https://example.test"),
+            )
+
+    gateway = GeminiGateway(
+        Settings(gemini_api_key="test-key", gemini_timeout_seconds=7.5), Client()
+    )
+
+    assert await gateway.generate_reply("prompt") == "Hello!"
+
+
+@pytest.mark.asyncio
 async def test_gateway_parses_gemini_response() -> None:
     transport = httpx.MockTransport(
         lambda request: httpx.Response(

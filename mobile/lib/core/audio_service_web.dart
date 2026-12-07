@@ -9,6 +9,8 @@ class NativeVoiceAudioService implements VoiceAudioService {
   @override
   Future<List<int>> stopRecording() => _unsupported();
   @override
+  Future<void> cancelRecording() => _unsupported();
+  @override
   Future<void> play({required List<int> audio, required String contentType}) =>
       _unsupported();
   @override

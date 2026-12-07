@@ -102,12 +102,13 @@ class GeminiGateway:
         attempts = max(1, self._settings.gemini_max_retries + 1)
         for attempt in range(attempts):
             try:
-                response = await self._client.post(
-                    url,
-                    headers={"x-goog-api-key": self._settings.gemini_api_key},
-                    json=payload,
-                    timeout=timeout,
-                )
+                request_kwargs: dict[str, Any] = {
+                    "headers": {"x-goog-api-key": self._settings.gemini_api_key},
+                    "json": payload,
+                }
+                if timeout is not None:
+                    request_kwargs["timeout"] = timeout
+                response = await self._client.post(url, **request_kwargs)
                 response.raise_for_status()
                 data: Any = response.json()
                 text = data["candidates"][0]["content"]["parts"][0]["text"]

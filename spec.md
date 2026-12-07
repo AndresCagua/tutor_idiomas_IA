@@ -206,7 +206,7 @@ Los nombres y payloads definitivos se fijarán en el slice correspondiente y deb
 
 ### Práctica oral
 
-- `POST /api/v1/sessions/{session_id}/voice-turns`: recibe un audio push-to-talk, devuelve transcript, feedback de fluidez, respuesta textual del tutor y audio reproducible.
+- `POST /api/v1/sessions/{session_id}/voice-turns`: recibe un audio push-to-talk, devuelve transcript, feedback de fluidez, respuesta textual del tutor y audio reproducible. El audio de respuesta puede ser `null` aunque la respuesta sea correcta cuando se usa el fallback textual; `tutor_text` permite continuar sin audio.
 - El audio se procesa en memoria o almacenamiento temporal controlado y se elimina al finalizar; transcript y feedback se integran al historial de la sesión.
 - El contrato definirá límites de duración/tamaño, formatos aceptados, errores de permisos, proveedor no disponible y fallback escrito.
 

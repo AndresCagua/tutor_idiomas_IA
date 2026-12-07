@@ -37,6 +37,17 @@ class NativeVoiceAudioService implements VoiceAudioService {
   }
 
   @override
+  Future<void> cancelRecording() async {
+    final path = _path;
+    await _recorder.cancel();
+    _path = null;
+    if (path != null) {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    }
+  }
+
+  @override
   Future<List<int>> stopRecording() async {
     final path = await _recorder.stop();
     final originalPath = _path;
@@ -55,7 +66,8 @@ class NativeVoiceAudioService implements VoiceAudioService {
       for (var attempt = 0; attempt < 20 && file == null; attempt++) {
         for (final candidate in candidatePaths) {
           final candidateFile = File(candidate);
-          if (await candidateFile.exists() && await candidateFile.length() > 0) {
+          if (await candidateFile.exists() &&
+              await candidateFile.length() > 0) {
             file = candidateFile;
             break;
           }
@@ -82,6 +94,12 @@ class NativeVoiceAudioService implements VoiceAudioService {
 
   @override
   Future<void> dispose() async {
+    if (await _recorder.isRecording()) await cancelRecording();
+    if (_path != null) {
+      final file = File(_path!);
+      if (await file.exists()) await file.delete();
+      _path = null;
+    }
     await _recorder.dispose();
     await _player.dispose();
   }

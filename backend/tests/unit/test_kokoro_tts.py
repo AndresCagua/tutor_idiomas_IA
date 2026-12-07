@@ -2,6 +2,8 @@ import asyncio
 import io
 import wave
 
+import pytest
+
 from tutor.config.settings import Settings
 from tutor.infrastructure import kokoro_tts
 from tutor.infrastructure.kokoro_tts import KokoroSpeechSynthesisGateway
@@ -68,6 +70,8 @@ def test_kokoro_synthesizes_wav_and_loads_pipeline_lazily(monkeypatch) -> None:
         assert wav.getframerate() == 24000
         assert wav.getnframes() == 1
     assert isinstance(gateway._pipeline, FakeKPipeline)
+    second_gateway = KokoroSpeechSynthesisGateway(Settings())
+    assert second_gateway._get_pipeline() is gateway._pipeline
 
 
 def test_kokoro_returns_none_for_blank_text() -> None:
@@ -75,3 +79,11 @@ def test_kokoro_returns_none_for_blank_text() -> None:
 
     assert asyncio.run(gateway.synthesize("  \n")) is None
     assert gateway._pipeline is None
+
+
+def test_kokoro_normalizes_provider_errors() -> None:
+    gateway = KokoroSpeechSynthesisGateway(Settings())
+    gateway._get_pipeline = lambda: (_ for _ in ()).throw(ImportError("missing"))
+
+    with pytest.raises(RuntimeError, match="No se pudo sintetizar"):
+        asyncio.run(gateway.synthesize("hello"))

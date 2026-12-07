@@ -248,8 +248,11 @@ class ApiClient {
           'La instancia del backend cambió; se rechazó la solicitud por seguridad.');
     }
     _backendInstance = instance;
+    final voiceUri = Uri.parse('$_baseUrl/api/v1/sessions/$id/voice-turns')
+        .replace(
+            queryParameters: language == null ? null : {'language': language});
     final response = await (transport as MultipartHttpTransport)
-        .sendMultipart(Uri.parse('$_baseUrl/api/v1/sessions/$id/voice-turns'),
+        .sendMultipart(voiceUri,
             headers: {
               'Accept': 'application/json',
               'Authorization': 'Bearer $token',
@@ -257,8 +260,10 @@ class ApiClient {
             },
             audio: audio,
             filename: filename,
-            contentType: contentType,
-            language: language);
+            contentType: contentType)
+        .timeout(timeout,
+            onTimeout: () => throw const ApiException(
+                408, 'El backend tardó demasiado en responder.'));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       var message = 'No se pudo enviar el audio (${response.statusCode}).';
       try {

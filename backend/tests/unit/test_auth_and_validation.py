@@ -30,3 +30,7 @@ def test_audio_content_type_accepts_browser_parameters_and_aliases(
     content_type: str, expected: str
 ) -> None:
     assert _normalize_audio_content_type(content_type) == expected
+
+
+def test_audio_content_type_rejects_blank_header() -> None:
+    assert _normalize_audio_content_type(" ; codecs=opus") is None

@@ -49,9 +49,10 @@ void main() {
             language: 'en');
     expect(result.transcript, 'hello');
     expect(transport.path, '/api/v1/sessions/s1/voice-turns');
+    expect(transport.uri!.queryParameters, {'language': 'en'});
     expect(transport.audio, [1, 2, 3]);
     expect(transport.headers['Authorization'], 'Bearer secret');
-    expect(transport.language, 'en');
+    expect(transport.language, isNull);
   });
 
   test('rechaza audio si el transporte no expone multipart', () async {
@@ -113,6 +114,7 @@ void main() {
 
 class _VoiceTransport extends FakeTransport implements MultipartHttpTransport {
   String? path;
+  Uri? uri;
   List<int>? audio;
   String? language;
   Map<String, String> headers = {};
@@ -124,6 +126,7 @@ class _VoiceTransport extends FakeTransport implements MultipartHttpTransport {
       required String contentType,
       String? language}) async {
     path = uri.path;
+    this.uri = uri;
     this.audio = audio;
     this.language = language;
     this.headers = headers;

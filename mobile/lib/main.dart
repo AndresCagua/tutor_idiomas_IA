@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -376,7 +377,10 @@ class _ConversationPageState extends State<ConversationPage> {
           VoiceTurnPanel(
               api: widget.api,
               sessionId: session.id,
-              audioService: audioService),
+              audioService: audioService,
+              onSessionUpdated: (updated) {
+                if (mounted) setState(() => session = updated);
+              }),
           Padding(
               padding: const EdgeInsets.all(8),
               child: Row(children: [
@@ -402,10 +406,12 @@ class VoiceTurnPanel extends StatefulWidget {
       {super.key,
       required this.api,
       required this.sessionId,
-      required this.audioService});
+      required this.audioService,
+      required this.onSessionUpdated});
   final ApiClient api;
   final String sessionId;
   final VoiceAudioService audioService;
+  final ValueChanged<Session> onSessionUpdated;
   @override
   State<VoiceTurnPanel> createState() => _VoiceTurnPanelState();
 }
@@ -415,6 +421,7 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
   bool sending = false;
   bool _starting = false;
   bool _stopRequested = false;
+  bool _disposed = false;
   VoiceTurn? result;
 
   Future<void> _start() async {
@@ -424,8 +431,11 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
     try {
       await widget.audioService.requestPermission();
       await widget.audioService.startRecording();
-      if (!mounted) {
+      if (!mounted || _disposed) {
         _starting = false;
+        try {
+          await widget.audioService.stopRecording();
+        } catch (_) {}
         return;
       }
       setState(() => recording = true);
@@ -459,10 +469,20 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
         result = voice;
         sending = false;
       });
+      try {
+        final refreshed = await widget.api.getSession(widget.sessionId);
+        if (mounted) widget.onSessionUpdated(refreshed);
+      } catch (_) {
+        // The voice result remains useful even if refreshing the transcript fails.
+      }
       if (voice.audioBase64 != null && voice.audioContentType != null) {
-        await widget.audioService.play(
-            audio: base64Decode(voice.audioBase64!),
-            contentType: voice.audioContentType!);
+        try {
+          await widget.audioService.play(
+              audio: base64Decode(voice.audioBase64!),
+              contentType: voice.audioContentType!);
+        } catch (error) {
+          if (mounted) _showError(error);
+        }
       }
     } catch (error) {
       if (mounted) {
@@ -474,6 +494,15 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
 
   void _showError(Object error) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(error.toString())));
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (recording || _starting) {
+      unawaited(widget.audioService.cancelRecording().catchError((_) {}));
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Card(
@@ -509,26 +538,30 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
                                           : 'Mantén para hablar',
                                   style: const TextStyle(color: Colors.white)),
                             ])))),
-            if (result != null) ...[
-              if (result!.exercise != null) ...[
-                const SizedBox(height: 8),
-                Text('Ejercicio: ${result!.exercise!.objective}'),
-                Text(result!.exercise!.expectedText),
-                Text('Siguiente paso: ${result!.exercise!.nextStep}'),
-              ],
-              const SizedBox(height: 8),
-              Text('Transcripción: ${result!.transcript}'),
-              Text('Feedback: ${result!.fluencyFeedback}'),
-              Text('Tutor: ${result!.tutorText}'),
-              if (result!.audioBase64 != null &&
-                  result!.audioContentType != null)
-                OutlinedButton.icon(
-                    onPressed: () => widget.audioService.play(
-                        audio: base64Decode(result!.audioBase64!),
-                        contentType: result!.audioContentType!),
-                    icon: const Icon(Icons.volume_up),
-                    label: const Text('Escuchar feedback hablado')),
-            ],
+            if (result != null)
+              ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: SingleChildScrollView(
+                      child: Column(children: [
+                    if (result!.exercise != null) ...[
+                      const SizedBox(height: 8),
+                      Text('Ejercicio: ${result!.exercise!.objective}'),
+                      Text(result!.exercise!.expectedText),
+                      Text('Siguiente paso: ${result!.exercise!.nextStep}'),
+                    ],
+                    const SizedBox(height: 8),
+                    Text('Transcripción: ${result!.transcript}'),
+                    Text('Feedback: ${result!.fluencyFeedback}'),
+                    Text('Tutor: ${result!.tutorText}'),
+                    if (result!.audioBase64 != null &&
+                        result!.audioContentType != null)
+                      OutlinedButton.icon(
+                          onPressed: () => widget.audioService.play(
+                              audio: base64Decode(result!.audioBase64!),
+                              contentType: result!.audioContentType!),
+                          icon: const Icon(Icons.volume_up),
+                          label: const Text('Escuchar feedback hablado')),
+                  ]))),
           ])));
 }
 
