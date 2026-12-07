@@ -19,6 +19,22 @@ export interface Session extends SessionSummary {
   messages: Message[];
 }
 
+export interface OralExercise {
+  objective: string;
+  expected_text: string;
+  next_step: string;
+  status: string;
+}
+
+export interface VoiceTurnResponse {
+  transcript: string;
+  fluency_feedback: string;
+  tutor_text: string;
+  audio?: string | null;
+  audio_content_type?: string | null;
+  exercise?: OralExercise | null;
+}
+
 export interface ApiConfig {
   baseUrl: string;
   token: string;
@@ -50,11 +66,12 @@ export function createApi(config: ApiConfig) {
 
   const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     await verifyBackendInstance();
+    const isFormData = init.body instanceof FormData;
     const response = await fetch(`${config.baseUrl.replace(/\/$/, '')}${path}`, {
       ...init,
       headers: {
         Accept: 'application/json',
-        'Content-Type': 'application/json',
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         Authorization: `Bearer ${config.token}`,
         ...init.headers,
       },
@@ -90,5 +107,14 @@ export function createApi(config: ApiConfig) {
         method: 'POST',
         body: JSON.stringify({ content }),
       }),
+    sendVoiceTurn: (id: string, audio: Blob, language?: string) => {
+      const form = new FormData();
+      form.append('audio', audio, audio.type ? `voice-turn.${audio.type.split('/')[1] || 'audio'}` : 'voice-turn.audio');
+      const languageQuery = language ? `?language=${encodeURIComponent(language)}` : '';
+      return request<VoiceTurnResponse>(`/api/v1/sessions/${id}/voice-turns${languageQuery}`, {
+        method: 'POST',
+        body: form,
+      });
+    },
   };
 }

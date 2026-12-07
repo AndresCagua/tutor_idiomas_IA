@@ -51,10 +51,13 @@ Los requerimientos públicos del proyecto son:
 8. Aplicación web Astro con TypeScript.
 9. Aplicación mobile Flutter consumiendo el mismo backend.
 10. Configuración local reproducible y documentación para ejecutar el proyecto.
+11. Práctica oral push-to-talk: capturar la voz del estudiante con micrófono, transcribirla, devolver corrección de transcripción y fluidez, y reproducir la respuesta del tutor por parlantes.
+12. Conservar únicamente transcript y feedback de voz; eliminar el audio crudo después de procesarlo.
 
 ### Fuera del MVP
 
-- Audio, reconocimiento de voz y evaluación de pronunciación.
+- Conversación de voz continua con detección automática de voz e interrupciones.
+- Evaluación fonética detallada de fonemas, acento o pronunciación clínica.
 - Pagos, cuentas multiusuario y sincronización entre dispositivos.
 - Panel administrativo.
 - Entrenamiento o fine-tuning de un modelo propio.
@@ -200,6 +203,12 @@ Los nombres y payloads definitivos se fijarán en el slice correspondiente y deb
 
 - `POST /api/v1/exercises`: genera un ejercicio según tipo y nivel.
 - `POST /api/v1/exercises/{exercise_id}/answers`: evalúa una respuesta.
+
+### Práctica oral
+
+- `POST /api/v1/sessions/{session_id}/voice-turns`: recibe un audio push-to-talk, devuelve transcript, feedback de fluidez, respuesta textual del tutor y audio reproducible. El audio de respuesta puede ser `null` aunque la respuesta sea correcta cuando se usa el fallback textual; `tutor_text` permite continuar sin audio.
+- El audio se procesa en memoria o almacenamiento temporal controlado y se elimina al finalizar; transcript y feedback se integran al historial de la sesión.
+- El contrato definirá límites de duración/tamaño, formatos aceptados, errores de permisos, proveedor no disponible y fallback escrito.
 
 ### Progreso y operación
 
@@ -375,7 +384,9 @@ Cada slice deberá cumplir, antes de considerarse terminado:
 - **Cuota gratuita de Gemini:** los límites pueden cambiar; se mitigará con configuración, límites de entrada, mocks y mensajes de disponibilidad.
 - **Persistencia:** comenzar con SQLite reduce fricción; PostgreSQL será el destino compatible para demostrar una migración profesional.
 - **Autenticación:** se excluye del MVP para priorizar la entrevista y el flujo individual. Si se requiere sincronización multiusuario, se abrirá un slice separado.
-- **Audio:** se excluye del MVP porque agrega proveedor, permisos y pruebas específicas.
+- **Audio:** ahora forma parte del MVP como práctica oral push-to-talk. El backend mediará los proveedores, se impondrán límites de duración y tamaño, y no se conservará el audio crudo.
+- **Voz continua:** queda fuera de esta primera entrega para evitar introducir streaming bidireccional, detección de voz e interrupciones antes de validar el flujo push-to-talk.
+- **Evaluación oral:** la primera versión corregirá transcript y fluidez; no afirmará medir fonemas o pronunciación detallada sin un proveedor especializado y pruebas suficientes.
 - **Tiempo de entrevista:** la prioridad inmediata es que Slice 0, Slice 1 y una versión vertical de Slice 3 sean suficientemente sólidos para mostrar criterio técnico.
 - **Repositorio Git:** el proyecto actual todavía requiere confirmar o inicializar su repositorio antes de crear commits y PRs.
 - **Asignación dinámica de puertos:** reservar un puerto después de comprobarlo puede tener una carrera; el arranque debe delegar la reserva final al bind de Docker y reportar cualquier conflicto sin dejar un entorno parcialmente levantado.
@@ -397,3 +408,4 @@ Cada slice deberá cumplir, antes de considerarse terminado:
 - **L2 — 2026-02-21:** se propuso un monolito modular con Clean/Hexagonal Architecture, persistencia SQL desacoplada, gateway de Gemini y un MVP priorizado.
 - **L3 — 2026-02-21:** se agregó el requisito de ejecutar todo mediante contenedores y seleccionar puertos publicados dinámicamente en cada arranque.
 - **L4 — 2026-02-21:** después de la revisión humana se aprobó el spec y se eliminaron nombres de compañías, rutas locales y demás información sensible para mantener el repositorio apto para publicación.
+- **L5 — 2026-12-06:** el usuario redefinió el objetivo principal: "el mayor trabajo de tutor es para mejorar el speakin, asi que el tutor me debe de oir hablar y me debe de corregir mi speakeing, debes de trabajar con el microfono y los parlantes". Se incorpora práctica oral push-to-talk con procesamiento backend, corrección de transcript y fluidez, conservación de transcript/feedback y eliminación del audio crudo.

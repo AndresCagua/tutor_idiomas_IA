@@ -22,6 +22,7 @@ from tutor.presentation.http.messages import router as messages_router
 from tutor.presentation.http.practice import router as practice_router
 from tutor.presentation.http.progress import router as progress_router
 from tutor.presentation.http.sessions import router as sessions_router
+from tutor.presentation.http.voice_turns import router as voice_turns_router
 
 
 def create_app() -> FastAPI:
@@ -52,6 +53,7 @@ def create_app() -> FastAPI:
     application.add_exception_handler(Exception, unexpected_error_handler)
     application.include_router(health_router)
     application.include_router(sessions_router)
+    application.include_router(voice_turns_router)
     application.include_router(messages_router)
     application.include_router(practice_router)
     application.include_router(interview_router)

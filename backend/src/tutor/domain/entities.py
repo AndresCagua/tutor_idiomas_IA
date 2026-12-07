@@ -22,6 +22,13 @@ class MessageRole(StrEnum):
     TUTOR = "tutor"
 
 
+class OralExerciseStatus(StrEnum):
+    """Estado del ejercicio oral guiado."""
+
+    ACTIVE = "active"
+    COMPLETED = "completed"
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -42,6 +49,30 @@ class PracticeMessage:
             raise ValueError("El contenido del mensaje no puede superar 10000 caracteres.")
 
 
+@dataclass(frozen=True, slots=True)
+class OralAttempt:
+    """Intento textual de pronunciación, sin almacenar audio crudo."""
+
+    transcript: str
+    feedback: str
+    next_step: str
+    created_at: datetime = field(default_factory=_now)
+
+
+@dataclass(slots=True)
+class OralExercise:
+    """Ejercicio contextual que guía los turnos de voz posteriores."""
+
+    objective: str
+    expected_text: str
+    next_step: str
+    status: OralExerciseStatus = OralExerciseStatus.ACTIVE
+    attempts: list[OralAttempt] = field(default_factory=list)
+
+    def add_attempt(self, attempt: OralAttempt) -> None:
+        self.attempts.append(attempt)
+
+
 @dataclass(slots=True)
 class PracticeSession:
     """Sesión de práctica independiente de cualquier mecanismo de persistencia."""
@@ -52,6 +83,7 @@ class PracticeSession:
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=_now)
     messages: list[PracticeMessage] = field(default_factory=list)
+    oral_exercise: OralExercise | None = None
 
     def __post_init__(self) -> None:
         if not self.owner_id.strip():

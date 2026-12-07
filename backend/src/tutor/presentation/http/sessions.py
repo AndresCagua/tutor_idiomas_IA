@@ -35,12 +35,20 @@ class MessageResponse(BaseModel):
     created_at: datetime
 
 
+class OralExerciseSummaryResponse(BaseModel):
+    objective: str
+    expected_text: str
+    next_step: str
+    status: str
+
+
 class SessionResponse(BaseModel):
     id: UUID
     goal: PracticeGoal
     level: str
     created_at: datetime
     messages: list[MessageResponse]
+    oral_exercise: OralExerciseSummaryResponse | None = None
 
 
 class SessionSummaryResponse(BaseModel):
@@ -58,7 +66,27 @@ async def repository(
 
 def response(session: PracticeSession) -> SessionResponse:
     # La entidad se mantiene aislada de los schemas públicos de FastAPI.
-    return SessionResponse.model_validate(session, from_attributes=True)
+    exercise = session.oral_exercise
+    return SessionResponse(
+        id=session.id,
+        goal=session.goal,
+        level=session.level,
+        created_at=session.created_at,
+        messages=[
+            MessageResponse.model_validate(message, from_attributes=True)
+            for message in session.messages
+        ],
+        oral_exercise=(
+            OralExerciseSummaryResponse(
+                objective=exercise.objective,
+                expected_text=exercise.expected_text,
+                next_step=exercise.next_step,
+                status=exercise.status.value,
+            )
+            if exercise is not None
+            else None
+        ),
+    )
 
 
 def summary_response(session: PracticeSession) -> SessionSummaryResponse:

@@ -1,9 +1,10 @@
 """Modelos de persistencia separados de las entidades de dominio."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text
+from sqlalchemy import JSON, DateTime, Enum, ForeignKey, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from tutor.domain.entities import MessageRole, PracticeGoal
@@ -23,6 +24,7 @@ class SessionModel(Base):
     level: Mapped[str] = mapped_column(String(50), nullable=False)
     owner_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    oral_exercise: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     messages: Mapped[list["MessageModel"]] = relationship(
         back_populates="session", cascade="all, delete-orphan", order_by="MessageModel.created_at"
     )

@@ -35,6 +35,37 @@ class FakeTransport implements HttpTransport {
 }
 
 void main() {
+  test('sube un turno de voz multipart conservando bearer e instancia',
+      () async {
+    final transport = _VoiceTransport();
+    final result = await ApiClient(
+            baseUrl: 'http://localhost:8000',
+            token: 'secret',
+            transport: transport)
+        .uploadVoiceTurn('s1',
+            audio: [1, 2, 3],
+            filename: 'voice.m4a',
+            contentType: 'audio/m4a',
+            language: 'en');
+    expect(result.transcript, 'hello');
+    expect(transport.path, '/api/v1/sessions/s1/voice-turns');
+    expect(transport.uri!.queryParameters, {'language': 'en'});
+    expect(transport.audio, [1, 2, 3]);
+    expect(transport.headers['Authorization'], 'Bearer secret');
+    expect(transport.language, isNull);
+  });
+
+  test('rechaza audio si el transporte no expone multipart', () async {
+    await expectLater(
+        ApiClient(
+                baseUrl: 'http://localhost:8000',
+                token: 'secret',
+                transport: FakeTransport())
+            .uploadVoiceTurn('s1',
+                audio: [1], filename: 'x.m4a', contentType: 'audio/m4a'),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 501)));
+  });
+
   test('rechaza backend HTTP que no sea loopback y permite opt-in de LAN', () {
     expect(
         () => ApiClient(
@@ -79,6 +110,31 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(transport.apiCalls, 1);
   });
+}
+
+class _VoiceTransport extends FakeTransport implements MultipartHttpTransport {
+  String? path;
+  Uri? uri;
+  List<int>? audio;
+  String? language;
+  Map<String, String> headers = {};
+  @override
+  Future<HttpResponse> sendMultipart(Uri uri,
+      {required Map<String, String> headers,
+      required List<int> audio,
+      required String filename,
+      required String contentType,
+      String? language}) async {
+    path = uri.path;
+    this.uri = uri;
+    this.audio = audio;
+    this.language = language;
+    this.headers = headers;
+    return const HttpResponse(
+        200,
+        '{"transcript":"hello","fluency_feedback":"good","tutor_text":"Hi"}',
+        {});
+  }
 }
 
 class _ChangingTransport extends FakeTransport {

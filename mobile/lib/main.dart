@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
+import 'core/audio_service.dart';
 import 'core/config.dart';
 import 'core/models.dart';
 
@@ -179,7 +183,8 @@ class _HomePageState extends State<HomePage> {
                 children: data
                     .map((item) => ListTile(
                         title: Text(goalLabel(item.goal)),
-                        subtitle: Text('Level ${item.level}'),
+                        subtitle: Text(
+                            'Level ${item.level} · ${formatSessionDate(item.createdAt)}'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _openSession(item)))
                     .toList());
@@ -255,22 +260,35 @@ class _ConversationPageState extends State<ConversationPage> {
   late Session session;
   final input = TextEditingController();
   bool sending = false;
+  int _sessionGeneration = 0;
+  late final VoiceAudioService audioService;
   @override
   void initState() {
     super.initState();
     session = widget.session;
+    audioService = createVoiceAudioService();
+  }
+
+  @override
+  void dispose() {
+    audioService.dispose();
+    input.dispose();
+    super.dispose();
   }
 
   Future<void> _send() async {
     if (sending) return;
     final draft = input.text.trim();
     if (draft.isEmpty) return;
+    final requestGeneration = ++_sessionGeneration;
     setState(() => sending = true);
     try {
       final next = await widget.api.sendMessage(session.id, draft);
       if (mounted) {
         if (input.text.trim() == draft) input.clear();
-        setState(() => session = next);
+        if (requestGeneration == _sessionGeneration) {
+          setState(() => session = next);
+        }
       }
     } catch (error) {
       if (mounted) {
@@ -280,7 +298,7 @@ class _ConversationPageState extends State<ConversationPage> {
           final reconciled = await widget.api.getSession(session.id);
           final persisted = reconciled.messages.any((message) =>
               message.role == 'student' && message.content == draft);
-          if (persisted) {
+          if (persisted && requestGeneration == _sessionGeneration) {
             if (input.text.trim() == draft) input.clear();
             setState(() => session = reconciled);
             return;
@@ -360,6 +378,19 @@ class _ConversationPageState extends State<ConversationPage> {
                                   padding: const EdgeInsets.all(12),
                                   child: Text(message.content)))))
                       .toList())),
+          VoiceTurnPanel(
+              api: widget.api,
+              sessionId: session.id,
+              audioService: audioService,
+              getSessionGeneration: () => _sessionGeneration,
+              onSessionUpdated: (updated, requestGeneration) {
+                if (mounted && requestGeneration == _sessionGeneration) {
+                  setState(() {
+                    session = updated;
+                    _sessionGeneration += 1;
+                  });
+                }
+              }),
           Padding(
               padding: const EdgeInsets.all(8),
               child: Row(children: [
@@ -378,6 +409,180 @@ class _ConversationPageState extends State<ConversationPage> {
               ]))
         ]),
       );
+}
+
+class VoiceTurnPanel extends StatefulWidget {
+  const VoiceTurnPanel(
+      {super.key,
+      required this.api,
+      required this.sessionId,
+      required this.audioService,
+      required this.getSessionGeneration,
+      required this.onSessionUpdated});
+  final ApiClient api;
+  final String sessionId;
+  final VoiceAudioService audioService;
+  final int Function() getSessionGeneration;
+  final void Function(Session, int) onSessionUpdated;
+  @override
+  State<VoiceTurnPanel> createState() => _VoiceTurnPanelState();
+}
+
+class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
+  bool recording = false;
+  bool sending = false;
+  bool _starting = false;
+  bool _stopRequested = false;
+  bool _disposed = false;
+  Timer? _recordingDeadline;
+  VoiceTurn? result;
+
+  Future<void> _start() async {
+    if (recording || sending || _starting) return;
+    _starting = true;
+    _stopRequested = false;
+    try {
+      await widget.audioService.requestPermission();
+      await widget.audioService.startRecording();
+      if (!mounted || _disposed) {
+        _starting = false;
+        try {
+          await widget.audioService.stopRecording();
+        } catch (_) {}
+        return;
+      }
+      setState(() => recording = true);
+      _recordingDeadline?.cancel();
+      _recordingDeadline = Timer(const Duration(seconds: 60), _stop);
+      final shouldStop = _stopRequested;
+      _starting = false;
+      if (shouldStop) {
+        await _stop();
+      }
+    } catch (error) {
+      _starting = false;
+      if (mounted) _showError(error);
+    }
+  }
+
+  Future<void> _stop() async {
+    if (_starting) {
+      _stopRequested = true;
+      return;
+    }
+    if (!recording) return;
+    _recordingDeadline?.cancel();
+    _recordingDeadline = null;
+    final requestGeneration = widget.getSessionGeneration();
+    setState(() {
+      recording = false;
+      sending = true;
+    });
+    try {
+      final audio = await widget.audioService.stopRecording();
+      final voice = await widget.api.uploadVoiceTurn(widget.sessionId,
+          audio: audio, filename: 'voice-turn.m4a', contentType: 'audio/m4a');
+      if (!mounted) return;
+      setState(() {
+        result = voice;
+        sending = false;
+      });
+      try {
+        final refreshed = await widget.api.getSession(widget.sessionId);
+        if (mounted) widget.onSessionUpdated(refreshed, requestGeneration);
+      } catch (_) {
+        // The voice result remains useful even if refreshing the transcript fails.
+      }
+      if (voice.audioBase64 != null && voice.audioContentType != null) {
+        try {
+          await widget.audioService.play(
+              audio: base64Decode(voice.audioBase64!),
+              contentType: voice.audioContentType!);
+        } catch (error) {
+          if (mounted) _showError(error);
+        }
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => sending = false);
+        _showError(error);
+      }
+    }
+  }
+
+  void _showError(Object error) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(error.toString())));
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _recordingDeadline?.cancel();
+    _recordingDeadline = null;
+    if (recording || _starting) {
+      unawaited(widget.audioService.cancelRecording().catchError((_) {}));
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+      margin: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Padding(
+          padding: const EdgeInsets.all(8),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            GestureDetector(
+                onLongPressStart: sending ? null : (_) => _start(),
+                onLongPressEnd: sending ? null : (_) => _stop(),
+                child: Semantics(
+                    button: true,
+                    label: 'Mantén pulsado para hablar y suelta para enviar',
+                    child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                            color: sending
+                                ? Theme.of(context).disabledColor
+                                : Theme.of(context).colorScheme.primary,
+                            borderRadius: BorderRadius.circular(24)),
+                        child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(recording ? Icons.mic : Icons.mic_none,
+                                  color: Colors.white),
+                              const SizedBox(width: 8),
+                              Text(
+                                  recording
+                                      ? 'Suelta para enviar'
+                                      : sending
+                                          ? 'Analizando tu voz…'
+                                          : 'Mantén para hablar',
+                                  style: const TextStyle(color: Colors.white)),
+                            ])))),
+            if (result != null)
+              ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: SingleChildScrollView(
+                      child: Column(children: [
+                    if (result!.exercise != null) ...[
+                      const SizedBox(height: 8),
+                      Text('Ejercicio: ${result!.exercise!.objective}'),
+                      Text(result!.exercise!.expectedText),
+                      Text('Siguiente paso: ${result!.exercise!.nextStep}'),
+                    ],
+                    const SizedBox(height: 8),
+                    Text('Transcripción: ${result!.transcript}'),
+                    Text('Feedback: ${result!.fluencyFeedback}'),
+                    Text('Tutor: ${result!.tutorText}'),
+                    if (result!.audioBase64 != null &&
+                        result!.audioContentType != null)
+                      OutlinedButton.icon(
+                          onPressed: () => widget.audioService.play(
+                              audio: base64Decode(result!.audioBase64!),
+                              contentType: result!.audioContentType!),
+                          icon: const Icon(Icons.volume_up),
+                          label: const Text('Escuchar feedback hablado')),
+                  ]))),
+          ])));
 }
 
 class ExercisePage extends StatefulWidget {
@@ -494,6 +699,9 @@ class _ExercisePageState extends State<ExercisePage> {
                           '${result!.isCorrect ? 'Correct!' : 'Keep practicing.'}\n${result!.feedback}'))),
           ])));
 }
+
+String formatSessionDate(DateTime value) =>
+    '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
 
 String goalLabel(PracticeGoal goal) => switch (goal) {
       PracticeGoal.conversation => 'Conversation',

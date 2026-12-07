@@ -14,9 +14,17 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./tutor.db"
     gemini_api_key: str = ""
     gemini_base_url: str = "https://generativelanguage.googleapis.com"
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.1-flash-lite"
     gemini_timeout_seconds: float = 10.0
+    gemini_audio_timeout_seconds: float = 60.0
     gemini_max_retries: int = 1
+    gemini_tts_model: str = ""
+    gemini_tts_voice: str = "Kore"
+    speech_max_seconds: int = 60
+    speech_max_bytes: int = 10 * 1024 * 1024
+    tts_provider: str = ""
+    kokoro_language: str = "a"
+    kokoro_voice: str = "af_heart"
     access_tokens: str = ""
     frontend_origins: str = "http://localhost:4321"
     instance_id: str = Field(default_factory=lambda: uuid4().hex)

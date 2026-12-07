@@ -11,7 +11,11 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY src ./src
 
-RUN pip install --no-cache-dir .
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends espeak-ng \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir torch==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir .
 
 EXPOSE 8000
 

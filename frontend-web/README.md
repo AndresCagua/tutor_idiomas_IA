@@ -1,6 +1,10 @@
 # Cliente web
 
-Cliente mínimo de Astro + TypeScript para practicar inglés desde el navegador. Consume el contrato HTTP existente del backend: sesiones y conversación. Las vistas de corrección y ejercicios quedan preparadas como estados de navegación hasta que esos endpoints formen parte del contrato disponible.
+Cliente mínimo de Astro + TypeScript para practicar inglés desde el navegador. Consume el contrato HTTP existente del backend: sesiones, conversación escrita y turnos hablados. Las vistas de corrección y ejercicios quedan preparadas como estados de navegación hasta que esos endpoints formen parte del contrato disponible.
+
+## Práctica hablada
+
+Dentro de una sesión, mantén pulsado **Mantener para hablar** para conceder permiso y grabar con `MediaRecorder`. Al soltar, el navegador envía el Blob como `multipart/form-data` a `POST /api/v1/sessions/{session_id}/voice-turns` usando el mismo bearer token que las sesiones. La interfaz muestra la transcripción y la corrección de fluidez, y reproduce el audio del tutor cuando el backend lo devuelve. Si el micrófono, el permiso o la síntesis no están disponibles, la conversación escrita sigue disponible como fallback. El audio crudo no se guarda en el navegador ni en el cliente.
 
 ## Desarrollo
 

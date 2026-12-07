@@ -19,6 +19,14 @@ La API FastAPI expone documentación OpenAPI en `/docs` y `/openapi.json`. Los e
 
 En este MVP no se persisten cierres explícitos de sesión, correcciones de mensajes ni vocabulario nuevo; por eso esas métricas se expresan conservadoramente como `0`. Una sesión con al menos un mensaje del estudiante cuenta como completada.
 
+## Turnos hablados push-to-talk
+
+`POST /api/v1/sessions/{session_id}/voice-turns?language=en` recibe `multipart/form-data` con el campo `audio`; `language` es un parámetro de consulta opcional, no un campo multipart. Acepta `audio/webm`, `audio/ogg`, `audio/wav` y `audio/m4a`, con un máximo de 10 MiB; el cliente debe limitar la grabación a 60 segundos. Gemini analiza transcripción y fluidez mediante un gateway, sin evaluación fonética detallada. En el primer turno se guarda el párrafo generado y el siguiente paso como mensaje del tutor, junto con el estado del ejercicio y el feedback inicial. En los turnos siguientes se conservan los intentos textuales del ejercicio. Nunca se persisten bytes de audio.
+
+La síntesis usa un puerto separado. El proveedor local recomendado es Kokoro: `TUTOR_TTS_PROVIDER=kokoro`, `TUTOR_KOKORO_LANGUAGE=a` y `TUTOR_KOKORO_VOICE=af_heart`. El backend genera un WAV PCM de 24 kHz en memoria, no lo persiste y conserva el modelo cargado mientras vive el proceso. La imagen instala `espeak-ng` y PyTorch 2.6 CPU, requisito de la versión actual de Kokoro; la primera síntesis puede tardar mientras se descarga el modelo desde Hugging Face. Esta alternativa no requiere cuenta, tarjeta, API key ni cuota externa.
+
+Gemini TTS se conserva como proveedor alternativo: configure `TUTOR_TTS_PROVIDER=gemini`, `TUTOR_GEMINI_TTS_MODEL=gemini-3.8-flash-tts` y, opcionalmente, `TUTOR_GEMINI_TTS_VOICE=Kore`. El backend llama a `POST /v1beta/interactions` con `response_format=audio`, convierte el audio completado (normalmente WAV) a base64 y nunca lo persiste. Si el modelo no está configurado o el proveedor falla, la respuesta devuelve `audio: null` y `tutor_text` sigue siendo el fallback seguro.
+
 ## Práctica de entrevistas técnicas
 
 `POST /api/v1/interviews/scenarios` genera un escenario autenticado con `role` y `level`. La respuesta contiene una consigna explícita y un `checklist` acotado (hasta 8 criterios). `POST /api/v1/interviews/scenarios/{id}/answers` evalúa una respuesta de hasta 4.000 caracteres y devuelve un puntaje de 0 a 100, feedback y un resultado booleano por criterio. Los escenarios y evaluaciones quedan aislados por usuario; una evaluación repetida devuelve el resultado guardado y no vuelve a consumir Gemini.

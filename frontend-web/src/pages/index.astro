@@ -54,6 +54,7 @@ import '../styles/global.css';
       const panel = document.querySelector('#panel') as HTMLElement;
       const notice = document.querySelector('#notice') as HTMLElement;
       let current: Session | null = null;
+      let cleanupVoice: (() => void) | null = null;
 
       const labels: Record<string, string> = { conversation: 'Conversation', technical_interview: 'Technical interview', grammar: 'Grammar', vocabulary: 'Vocabulary' };
       const htmlEscapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
@@ -62,8 +63,10 @@ import '../styles/global.css';
       const formatDate = (value: string) => new Intl.DateTimeFormat('es', { dateStyle: 'medium' }).format(new Date(value));
 
       function renderSession(session: Session) {
+        cleanupVoice?.();
+        cleanupVoice = null;
         current = session;
-        panel.innerHTML = `<div class="conversation-heading"><div><p class="eyebrow">${labels[session.goal]}</p><h2>${escapeHtml(session.level)} practice</h2></div><span class="status">Active</span></div><div id="messages" class="messages">${session.messages.length ? session.messages.map((message) => `<article class="message ${message.role}"><small>${message.role === 'student' ? 'You' : 'Tutor'}</small><p>${escapeHtml(message.content)}</p></article>`).join('') : '<div class="empty compact"><h2>Start the conversation</h2><p>Write in English. Your tutor will answer here.</p></div>'}</div><form id="message-form" class="composer"><input name="content" placeholder="Write a message in English…" autocomplete="off" required /><button class="primary" type="submit">Send</button></form>`;
+        panel.innerHTML = `<div class="conversation-heading"><div><p class="eyebrow">${labels[session.goal]}</p><h2>${escapeHtml(session.level)} practice</h2></div><span class="status">Active</span></div><div id="messages" class="messages">${session.messages.length ? session.messages.map((message) => `<article class="message ${message.role}"><small>${message.role === 'student' ? 'You' : 'Tutor'}</small><p>${escapeHtml(message.content)}</p></article>`).join('') : '<div class="empty compact"><h2>Start the conversation</h2><p>Write in English. Your tutor will answer here.</p></div>'}</div><section class="voice-box" aria-labelledby="voice-title"><div><h3 id="voice-title">Práctica hablada</h3><p class="muted">Mantén pulsado el botón para hablar. El audio se procesa sin guardarse.</p></div><button id="voice-button" class="voice-button" type="button" aria-pressed="false">🎙️ Mantener para hablar</button><p id="voice-status" class="voice-status" role="status">Micrófono listo cuando concedas permiso.</p><div id="voice-result" class="voice-result" hidden></div></section><form id="message-form" class="composer"><input name="content" placeholder="Write a message in English…" autocomplete="off" required /><button class="primary" type="submit">Send</button></form>`;
         const form = document.querySelector('#message-form') as HTMLFormElement;
         let sending = false;
         form.addEventListener('submit', async (event) => {
@@ -93,6 +96,168 @@ import '../styles/global.css';
             button.disabled = false;
           }
         });
+        const voiceButton = document.querySelector('#voice-button') as HTMLButtonElement;
+        const voiceStatus = document.querySelector('#voice-status') as HTMLElement;
+        const voiceResult = document.querySelector('#voice-result') as HTMLElement;
+        let voicePlayback: HTMLAudioElement | null = null;
+        let browserFeedbackText = '';
+        let recorder: MediaRecorder | null = null;
+        let chunks: Blob[] = [];
+        let recording = false;
+        let voiceSending = false;
+        let pressActive = false;
+        let invalidated = false;
+        let permissionVersion = 0;
+        let recordingDeadline: number | null = null;
+        let discardRecording = false;
+        let activeStream: MediaStream | null = null;
+        let recordingSessionId: string | null = null;
+        let recordingSelectionVersion = selectionVersion;
+
+        const setVoiceStatus = (message: string, error = false) => {
+          voiceStatus.textContent = message;
+          voiceStatus.classList.toggle('error', error);
+        };
+        const showVoiceResult = (transcript: string, feedback: string, tutorText: string, exercise?: { objective: string; expected_text: string; next_step: string } | null, audioSource?: string | null) => {
+          voiceResult.hidden = false;
+          const exerciseHtml = exercise ? `<p><strong>Ejercicio oral</strong><br />${escapeHtml(exercise.objective)}<br /><em>${escapeHtml(exercise.expected_text)}</em><br /><span>${escapeHtml(exercise.next_step)}</span></p>` : '';
+          browserFeedbackText = tutorText;
+          const canUseBrowserSpeech = !audioSource && 'speechSynthesis' in window;
+          const audioHtml = audioSource || canUseBrowserSpeech ? '<button id="replay-voice-feedback" class="secondary" type="button">🔊 Escuchar feedback hablado</button>' : '';
+          voiceResult.innerHTML = `${exerciseHtml}<p><strong>Transcripción</strong><br />${escapeHtml(transcript)}</p><p><strong>Feedback</strong><br />${escapeHtml(feedback)}</p><p><strong>Tutor</strong><br />${escapeHtml(tutorText)}</p>${audioHtml}`;
+          if (audioSource) {
+            voicePlayback = new Audio(audioSource);
+            document.querySelector('#replay-voice-feedback')?.addEventListener('click', () => {
+              void playVoiceFeedback();
+            });
+          } else {
+            voicePlayback = null;
+            if (canUseBrowserSpeech) {
+              document.querySelector('#replay-voice-feedback')?.addEventListener('click', () => {
+                void playVoiceFeedback();
+              });
+            }
+          }
+        };
+        const playVoiceFeedback = async () => {
+          if (voicePlayback) {
+            try {
+              await voicePlayback.play();
+              setVoiceStatus('Reproduciendo el feedback hablado.');
+              return true;
+            } catch {
+              setVoiceStatus('El audio está disponible. Pulsa «Escuchar feedback hablado» para escucharlo.', true);
+              return false;
+            }
+          }
+          if ('speechSynthesis' in window && browserFeedbackText) {
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(new SpeechSynthesisUtterance(browserFeedbackText));
+            setVoiceStatus('Reproduciendo el feedback hablado con la voz del navegador.');
+            return true;
+          }
+          return false;
+        };
+        const stopRecording = (discard = false) => {
+          discardRecording = discardRecording || discard;
+          if (recordingDeadline !== null) {
+            window.clearTimeout(recordingDeadline);
+            recordingDeadline = null;
+          }
+          if (recorder && recorder.state === 'recording') recorder.stop();
+        };
+        const cancelRecording = () => stopRecording(true);
+        cleanupVoice = () => {
+          invalidated = true;
+          permissionVersion += 1;
+          pressActive = false;
+          cancelRecording();
+          activeStream?.getTracks().forEach((track) => track.stop());
+          activeStream = null;
+          voicePlayback?.pause();
+          voicePlayback = null;
+          if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        };
+        const startRecording = async () => {
+          if (recording || voiceSending || !navigator.mediaDevices?.getUserMedia) {
+            if (!navigator.mediaDevices?.getUserMedia) setVoiceStatus('Este navegador no permite capturar audio.', true);
+            return;
+          }
+          const requestVersion = permissionVersion;
+          let stream: MediaStream | null = null;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (invalidated || requestVersion !== permissionVersion || !pressActive) {
+              stream.getTracks().forEach((track) => track.stop());
+              return;
+            }
+            activeStream = stream;
+            const preferred = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((type) => MediaRecorder.isTypeSupported(type));
+            recorder = new MediaRecorder(stream, preferred ? { mimeType: preferred } : undefined);
+            recordingSessionId = current?.id || null;
+            recordingSelectionVersion = selectionVersion;
+            chunks = [];
+            recording = true;
+            discardRecording = false;
+            recordingDeadline = window.setTimeout(() => stopRecording(), 60_000);
+            voiceButton.setAttribute('aria-pressed', 'true');
+            voiceButton.textContent = '⏹ Suelta para enviar';
+            setVoiceStatus('Grabando… suelta el botón para enviar.');
+            recorder.addEventListener('dataavailable', (event) => { if (event.data.size) chunks.push(event.data); });
+            recorder.addEventListener('stop', async () => {
+              stream?.getTracks().forEach((track) => track.stop());
+              if (activeStream === stream) activeStream = null;
+              recording = false;
+              voiceButton.setAttribute('aria-pressed', 'false');
+              voiceButton.textContent = '🎙️ Mantener para hablar';
+              const sessionId = recordingSessionId;
+              const audioChunks = chunks;
+              const mimeType = recorder?.mimeType || 'audio/webm';
+              const wasDiscarded = discardRecording;
+              discardRecording = false;
+              if (invalidated || wasDiscarded || !audioChunks.length || !sessionId ||
+                  recordingSelectionVersion !== selectionVersion || current?.id !== sessionId) {
+                if (!invalidated && !wasDiscarded) setVoiceStatus('No se capturó audio.', true);
+                return;
+              }
+              voiceSending = true;
+              voiceButton.disabled = true;
+              setVoiceStatus('Analizando tu voz…');
+              try {
+                const result = await api.sendVoiceTurn(sessionId, new Blob(audioChunks, { type: mimeType }), 'en');
+                if (invalidated || recordingSelectionVersion !== selectionVersion || current?.id !== sessionId) return;
+                const source = result.audio ? (result.audio.startsWith('data:') ? result.audio : `data:${result.audio_content_type || 'audio/mpeg'};base64,${result.audio}`) : null;
+                showVoiceResult(result.transcript, result.fluency_feedback, result.tutor_text, result.exercise, source);
+                if (source && await playVoiceFeedback()) {
+                  setVoiceStatus('Turno completado; reproduciendo el feedback hablado.');
+                } else if (!source) {
+                  setVoiceStatus('Turno completado. Puedes continuar por voz o texto.');
+                }
+              } catch (error) {
+                setVoiceStatus(error instanceof Error ? error.message : 'No se pudo procesar el audio.', true);
+              } finally {
+                voiceSending = false;
+                voiceButton.disabled = false;
+              }
+            }, { once: true });
+            recorder.start();
+          } catch (error) {
+            stream?.getTracks().forEach((track) => track.stop());
+            if (activeStream === stream) activeStream = null;
+            recorder = null;
+            recording = false;
+            voiceButton.setAttribute('aria-pressed', 'false');
+            voiceButton.textContent = '🎙️ Mantener para hablar';
+            const message = error instanceof DOMException && error.name === 'NotAllowedError' ? 'Permiso de micrófono denegado. Habilítalo en la configuración del navegador.' : 'No se pudo acceder al micrófono. Comprueba que esté conectado y disponible.';
+            if (!invalidated) setVoiceStatus(message, true);
+          }
+        };
+        voiceButton.addEventListener('pointerdown', (event) => { event.preventDefault(); voiceButton.setPointerCapture(event.pointerId); pressActive = true; void startRecording(); });
+        voiceButton.addEventListener('pointerup', () => { pressActive = false; stopRecording(); });
+        voiceButton.addEventListener('pointercancel', () => { pressActive = false; cancelRecording(); });
+        voiceButton.addEventListener('lostpointercapture', () => { if (pressActive) { pressActive = false; cancelRecording(); } });
+        voiceButton.addEventListener('keydown', (event) => { if ((event.key === ' ' || event.key === 'Enter') && !recording) { event.preventDefault(); pressActive = true; void startRecording(); } });
+        voiceButton.addEventListener('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); pressActive = false; stopRecording(); } });
         document.querySelector('#messages')?.scrollTo({ top: 99999 });
       }
 
