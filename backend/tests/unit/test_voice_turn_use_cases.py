@@ -98,6 +98,8 @@ async def test_first_voice_turn_generates_contextual_oral_exercise() -> None:
     assert result.oral_exercise is not None
     assert result.oral_exercise.expected_text == "I design APIs with FastAPI."
     assert "Read the following paragraph" in result.tutor_text
+    assert "Fluency feedback" in result.tutor_text
+    assert "Good pace" in result.tutor_text
     assert repository.session.oral_exercise is not None
 
 

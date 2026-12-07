@@ -81,12 +81,33 @@ class ProcessVoiceTurn:
                     exercise_prompt(analysis.transcript, session.goal.value, session.level)
                 )
             )
-            tutor_text = (
-                "Great. Let's practice this objective. Read the following paragraph aloud:\n\n"
-                + exercise.expected_text
-                + "\n\n"
-                + exercise.next_step
-            )
+            latest_session = await self._repository.get(session_id, owner_id)
+            if latest_session is not None and latest_session.oral_exercise is not None:
+                exercise = latest_session.oral_exercise
+                next_step = analysis.next_step or "Repeat the exercise focusing on the feedback."
+                exercise.add_attempt(
+                    OralAttempt(
+                        transcript=analysis.transcript.strip(),
+                        feedback=analysis.fluency_feedback.strip(),
+                        next_step=next_step,
+                    )
+                )
+                exercise.next_step = next_step
+                tutor_text = (
+                    "Here is your speaking feedback:\n\n"
+                    + analysis.fluency_feedback.strip()
+                    + "\n\nNext step: "
+                    + next_step
+                )
+            else:
+                tutor_text = (
+                    "Great. Let's practice this objective. Read the following paragraph aloud:\n\n"
+                    + exercise.expected_text
+                    + "\n\n"
+                    + exercise.next_step
+                    + "\n\nFluency feedback:\n"
+                    + analysis.fluency_feedback.strip()
+                )
         elif exercise is not None:
             next_step = analysis.next_step or "Repeat the exercise focusing on the feedback."
             exercise.add_attempt(

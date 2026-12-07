@@ -74,3 +74,42 @@ async def test_repository_merges_stale_messages_and_oral_attempts() -> None:
     assert [message.content for message in merged.messages] == ["one", "two"]
     assert merged.oral_exercise is not None
     assert len(merged.oral_exercise.attempts) == 1
+
+
+@pytest.mark.asyncio
+async def test_repository_persists_merged_exercise_in_a_fresh_session() -> None:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async with factory() as database_session:
+        repository = SqlAlchemySessionRepository(database_session)
+        created = await repository.add(
+            PracticeSession(goal=PracticeGoal.CONVERSATION, level="B1", owner_id="user-a")
+        )
+        initial = await repository.get(created.id, "user-a")
+        assert initial is not None
+        initial.oral_exercise = OralExercise("objective", "expected", "first")
+        initial.oral_exercise.add_attempt(OralAttempt("one", "good", "second"))
+        await repository.save(initial, "user-a")
+
+    async with factory() as database_session:
+        repository = SqlAlchemySessionRepository(database_session)
+        next_session = await repository.get(created.id, "user-a")
+        assert next_session is not None and next_session.oral_exercise is not None
+        next_session.oral_exercise.add_attempt(OralAttempt("two", "better", "third"))
+        next_session.oral_exercise.next_step = "third"
+        await repository.save(next_session, "user-a")
+
+    async with factory() as database_session:
+        repository = SqlAlchemySessionRepository(database_session)
+        persisted = await repository.get(created.id, "user-a")
+
+    await engine.dispose()
+    assert persisted is not None and persisted.oral_exercise is not None
+    assert [attempt.transcript for attempt in persisted.oral_exercise.attempts] == [
+        "one",
+        "two",
+    ]
+    assert persisted.oral_exercise.next_step == "third"

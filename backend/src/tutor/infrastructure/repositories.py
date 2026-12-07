@@ -129,11 +129,13 @@ class SqlAlchemySessionRepository:
                     if (attempt["created_at"], attempt["transcript"]) not in known_attempts
                 ]
                 if new_attempts:
-                    current_exercise["next_step"] = incoming_exercise["next_step"]
-                    current_exercise["status"] = incoming_exercise["status"]
-                    current_exercise["attempts"] = (
+                    merged_exercise = dict(current_exercise)
+                    merged_exercise["next_step"] = incoming_exercise["next_step"]
+                    merged_exercise["status"] = incoming_exercise["status"]
+                    merged_exercise["attempts"] = (
                         current_exercise.get("attempts", []) + new_attempts
                     )
+                    model.oral_exercise = merged_exercise
         await self._session.commit()
         await self._session.refresh(model, attribute_names=["messages"])
         return to_domain(model)

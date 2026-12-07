@@ -260,6 +260,7 @@ class _ConversationPageState extends State<ConversationPage> {
   late Session session;
   final input = TextEditingController();
   bool sending = false;
+  int _sessionGeneration = 0;
   late final VoiceAudioService audioService;
   @override
   void initState() {
@@ -279,12 +280,15 @@ class _ConversationPageState extends State<ConversationPage> {
     if (sending) return;
     final draft = input.text.trim();
     if (draft.isEmpty) return;
+    final requestGeneration = ++_sessionGeneration;
     setState(() => sending = true);
     try {
       final next = await widget.api.sendMessage(session.id, draft);
       if (mounted) {
         if (input.text.trim() == draft) input.clear();
-        setState(() => session = next);
+        if (requestGeneration == _sessionGeneration) {
+          setState(() => session = next);
+        }
       }
     } catch (error) {
       if (mounted) {
@@ -294,7 +298,7 @@ class _ConversationPageState extends State<ConversationPage> {
           final reconciled = await widget.api.getSession(session.id);
           final persisted = reconciled.messages.any((message) =>
               message.role == 'student' && message.content == draft);
-          if (persisted) {
+          if (persisted && requestGeneration == _sessionGeneration) {
             if (input.text.trim() == draft) input.clear();
             setState(() => session = reconciled);
             return;
@@ -378,8 +382,14 @@ class _ConversationPageState extends State<ConversationPage> {
               api: widget.api,
               sessionId: session.id,
               audioService: audioService,
-              onSessionUpdated: (updated) {
-                if (mounted) setState(() => session = updated);
+              getSessionGeneration: () => _sessionGeneration,
+              onSessionUpdated: (updated, requestGeneration) {
+                if (mounted && requestGeneration == _sessionGeneration) {
+                  setState(() {
+                    session = updated;
+                    _sessionGeneration += 1;
+                  });
+                }
               }),
           Padding(
               padding: const EdgeInsets.all(8),
@@ -407,11 +417,13 @@ class VoiceTurnPanel extends StatefulWidget {
       required this.api,
       required this.sessionId,
       required this.audioService,
+      required this.getSessionGeneration,
       required this.onSessionUpdated});
   final ApiClient api;
   final String sessionId;
   final VoiceAudioService audioService;
-  final ValueChanged<Session> onSessionUpdated;
+  final int Function() getSessionGeneration;
+  final void Function(Session, int) onSessionUpdated;
   @override
   State<VoiceTurnPanel> createState() => _VoiceTurnPanelState();
 }
@@ -422,6 +434,7 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
   bool _starting = false;
   bool _stopRequested = false;
   bool _disposed = false;
+  Timer? _recordingDeadline;
   VoiceTurn? result;
 
   Future<void> _start() async {
@@ -439,6 +452,8 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
         return;
       }
       setState(() => recording = true);
+      _recordingDeadline?.cancel();
+      _recordingDeadline = Timer(const Duration(seconds: 60), _stop);
       final shouldStop = _stopRequested;
       _starting = false;
       if (shouldStop) {
@@ -456,6 +471,9 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
       return;
     }
     if (!recording) return;
+    _recordingDeadline?.cancel();
+    _recordingDeadline = null;
+    final requestGeneration = widget.getSessionGeneration();
     setState(() {
       recording = false;
       sending = true;
@@ -471,7 +489,7 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
       });
       try {
         final refreshed = await widget.api.getSession(widget.sessionId);
-        if (mounted) widget.onSessionUpdated(refreshed);
+        if (mounted) widget.onSessionUpdated(refreshed, requestGeneration);
       } catch (_) {
         // The voice result remains useful even if refreshing the transcript fails.
       }
@@ -498,6 +516,8 @@ class _VoiceTurnPanelState extends State<VoiceTurnPanel> {
   @override
   void dispose() {
     _disposed = true;
+    _recordingDeadline?.cancel();
+    _recordingDeadline = null;
     if (recording || _starting) {
       unawaited(widget.audioService.cancelRecording().catchError((_) {}));
     }

@@ -13,3 +13,4 @@
 
 ## Log
 L1. User requested: "compa este es el informe de coderabbit, porfa soluciona" followed by the CodeRabbit report for PR #9.
+L2. User supplied a follow-up CodeRabbit report covering initial voice feedback persistence, JSON exercise assignment, concurrent exercise creation, mobile session generations, web pointer cancellation, and recording deadlines.

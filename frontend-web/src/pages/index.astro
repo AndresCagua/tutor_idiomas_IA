@@ -108,6 +108,8 @@ import '../styles/global.css';
         let pressActive = false;
         let invalidated = false;
         let permissionVersion = 0;
+        let recordingDeadline: number | null = null;
+        let discardRecording = false;
         let activeStream: MediaStream | null = null;
         let recordingSessionId: string | null = null;
         let recordingSelectionVersion = selectionVersion;
@@ -156,14 +158,20 @@ import '../styles/global.css';
           }
           return false;
         };
-        const stopRecording = () => {
+        const stopRecording = (discard = false) => {
+          discardRecording = discardRecording || discard;
+          if (recordingDeadline !== null) {
+            window.clearTimeout(recordingDeadline);
+            recordingDeadline = null;
+          }
           if (recorder && recorder.state === 'recording') recorder.stop();
         };
+        const cancelRecording = () => stopRecording(true);
         cleanupVoice = () => {
           invalidated = true;
           permissionVersion += 1;
           pressActive = false;
-          stopRecording();
+          cancelRecording();
           activeStream?.getTracks().forEach((track) => track.stop());
           activeStream = null;
           voicePlayback?.pause();
@@ -190,6 +198,8 @@ import '../styles/global.css';
             recordingSelectionVersion = selectionVersion;
             chunks = [];
             recording = true;
+            discardRecording = false;
+            recordingDeadline = window.setTimeout(() => stopRecording(), 60_000);
             voiceButton.setAttribute('aria-pressed', 'true');
             voiceButton.textContent = '⏹ Suelta para enviar';
             setVoiceStatus('Grabando… suelta el botón para enviar.');
@@ -203,9 +213,11 @@ import '../styles/global.css';
               const sessionId = recordingSessionId;
               const audioChunks = chunks;
               const mimeType = recorder?.mimeType || 'audio/webm';
-              if (invalidated || !audioChunks.length || !sessionId ||
+              const wasDiscarded = discardRecording;
+              discardRecording = false;
+              if (invalidated || wasDiscarded || !audioChunks.length || !sessionId ||
                   recordingSelectionVersion !== selectionVersion || current?.id !== sessionId) {
-                if (!invalidated) setVoiceStatus('No se capturó audio.', true);
+                if (!invalidated && !wasDiscarded) setVoiceStatus('No se capturó audio.', true);
                 return;
               }
               voiceSending = true;
@@ -242,8 +254,8 @@ import '../styles/global.css';
         };
         voiceButton.addEventListener('pointerdown', (event) => { event.preventDefault(); voiceButton.setPointerCapture(event.pointerId); pressActive = true; void startRecording(); });
         voiceButton.addEventListener('pointerup', () => { pressActive = false; stopRecording(); });
-        voiceButton.addEventListener('pointercancel', () => { pressActive = false; stopRecording(); });
-        voiceButton.addEventListener('lostpointercapture', () => { pressActive = false; stopRecording(); });
+        voiceButton.addEventListener('pointercancel', () => { pressActive = false; cancelRecording(); });
+        voiceButton.addEventListener('lostpointercapture', () => { if (pressActive) { pressActive = false; cancelRecording(); } });
         voiceButton.addEventListener('keydown', (event) => { if ((event.key === ' ' || event.key === 'Enter') && !recording) { event.preventDefault(); pressActive = true; void startRecording(); } });
         voiceButton.addEventListener('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); pressActive = false; stopRecording(); } });
         document.querySelector('#messages')?.scrollTo({ top: 99999 });
